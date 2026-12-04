@@ -41,4 +41,10 @@ test('the log keeps clicks, choices and messages with the board, and no typed te
   await fromMenu(page, 'Settings', 'Appearance');
   await page.locator('#settings').getByRole('button', { name: 'Clear' }).click();
   await expect(page.getByRole('status')).toContainText('Debug log cleared');
+  // The message shown is kept too.
+  await expect
+    .poll(() => kept().some(entry => entry.kind === 'message' && entry.what === 'Debug log cleared'), {
+      timeout: 10000,
+    })
+    .toBe(true);
 });
