@@ -52,16 +52,6 @@ export const FAR_ZOOM = 0.6;
 /** The width of the panel beside the board that holds a picked card's choices while zoomed out. */
 export const CARD_PANEL = 300;
 export type Size = { w: number; h: number };
-/** A stack on this machine. */
-export interface KnownStack {
-  dir: string;
-  path: string;
-  name: string;
-  apps: number;
-  envs: string[];
-  shared: boolean;
-  linked?: string;
-}
 /** A board in the recently deleted, with when it went there. */
 export type Deleted = StoredPreset & { deleted: string };
 export interface Opened {
@@ -137,42 +127,6 @@ export const TUNNEL_SIDES: Side[] = ['bottom', 'right', 'left', 'top'];
 /** How close, on screen, a dragged card's cable must come to straight for the card to snap so it is. */
 export const SNAP = 8;
 export type End = 'from' | 'to';
-export interface StackApp {
-  id: string;
-  name: string;
-  kind: string;
-  kindLabel: string;
-  /** Its repository, as owner/name. */
-  slug: string;
-  /** The parts of the stack it is in, by id; none shows it in every area. */
-  areas: string[];
-  cloned: boolean;
-  /** Its clone's folder, when cloned. */
-  path: string;
-  /** Why it does not run on this machine. */
-  outside?: string;
-  /** A scheduled job: its schedule per environment. It is always the deployed one, so it never goes on a board. */
-  schedule?: Record<string, string>;
-  /** The apps the stack says it calls, and the calls found in its code. */
-  calls: string[];
-  /** Only the calls the stack itself records. */
-  known: string[];
-  /** Whether anything can call it: it serves, or some app is known to call it. */
-  answers: boolean;
-  /** Whether it has a local address of its own to ask for an answer. */
-  serves: boolean;
-  /** Who may start it and, for a mobile app, on what. */
-  runIn: readonly (readonly [string, string])[];
-  platforms: readonly (readonly [string, string])[];
-  /** The clone's branch, its other branches, and how many files it has changed. */
-  current: string;
-  branches: string[];
-  dirty: number;
-  /** What its clone has that the repo's main branch does not, in words; empty when nothing. */
-  changed: string;
-  /** The libraries it depends on that are cloned here, and where. */
-  libraries: { name: string; path: string }[];
-}
 export const PAD = 24;
 /** Arrange's layouts on a board, top-down first. */
 export const LAYOUTS: readonly Direction[] = ['DOWN', 'RIGHT'];

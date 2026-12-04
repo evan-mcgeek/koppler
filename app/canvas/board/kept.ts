@@ -2,15 +2,8 @@
 import { sidesFor, type Point, type Side } from '../../src/core/map/arrange.ts';
 import { SIDES } from '../../src/core/map/cables.ts';
 import type { StoredPreset } from '../../src/core/boards/presets.ts';
-import {
-  cable,
-  type CableEdge,
-  type CardData,
-  type CardNode,
-  type DiscoverState,
-  type InfraNode,
-  type StackApp,
-} from './types.ts';
+import { cable, type CableEdge, type CardData, type CardNode, type DiscoverState, type InfraNode } from './types.ts';
+import { type StackApp } from '../page/stack.svelte.ts';
 
 /** The card notes of a saved board, or of one opened: text only. */
 export const notesOf = (given: unknown): Record<string, string> =>

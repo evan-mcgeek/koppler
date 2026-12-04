@@ -2,9 +2,10 @@
 import { featureOf, type Feature } from '../../src/core/boards/feature.ts';
 import type { Point } from '../../src/core/map/arrange.ts';
 import type { Cable } from '../../src/core/map/cables.ts';
-import { stack } from '../stacks/stack.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { discoverOf, notesOf } from './kept.ts';
-import type { CableEdge, CardData, CardNode, DiscoverState, InfraNode, StackApp } from './types.ts';
+import type { CableEdge, CardData, CardNode, DiscoverState, InfraNode } from './types.ts';
+import type { StackApp } from '../page/stack.svelte.ts';
 
 class Doc {
   /** The name of the board on screen, one of the user's or the team's; null for one that is not kept yet. */
