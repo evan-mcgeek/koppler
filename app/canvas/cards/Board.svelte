@@ -22,7 +22,8 @@
   import Database from './Database.svelte';
   import Queue from './Queue.svelte';
   import Tunnel from './Tunnel.svelte';
-  import { board, CARD_PANEL, FAR_ZOOM, type CardNode, type InfraNode } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { CARD_PANEL, FAR_ZOOM, type CardNode, type InfraNode } from '../board/types.ts';
   import { stacks } from '../stacks/stacks.svelte.ts';
   import { wiring } from '../board/wiring.svelte.ts';
   import { undo } from '../board/undo.svelte.ts';

@@ -5,7 +5,8 @@
   import { useViewport } from '@xyflow/svelte';
   import InfraCard from './InfraCard.svelte';
   import type { NodeProps } from '@xyflow/svelte';
-  import { board, FAR_ZOOM, type QueueNode } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { FAR_ZOOM, type QueueNode } from '../board/types.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
 
   const { id, data, selected }: NodeProps<QueueNode> = $props();

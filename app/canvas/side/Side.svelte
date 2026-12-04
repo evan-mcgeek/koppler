@@ -17,7 +17,8 @@
   import Needs from '../run/Needs.svelte';
   import Summary from '../run/Summary.svelte';
   import Settings from '../settings/Settings.svelte';
-  import { board, type StackApp } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { type StackApp } from '../board/types.ts';
   import { post } from '../page/data.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
   import { live } from '../board/live.svelte.ts';
