@@ -121,6 +121,7 @@ class Doc {
     return Object.fromEntries(infra.map(({ id, position }) => [id, position]));
   }
 
+  /** The app's name in the log of every app: the user's own short one, else its name. */
   logName(id: string): string {
     return this.logAliases[id] ?? stack.nameOf(id);
   }
@@ -135,6 +136,7 @@ class Doc {
     const { [id]: _was, ...others } = this.cardNotes;
     this.cardNotes = note.trim() ? { ...others, [id]: note.slice(0, 4000) } : others;
   }
+  /** Leaves an app out of the log of every app, or brings it back. */
   showLog(id: string, show: boolean): void {
     const { [id]: _was, ...others } = this.hiddenLogs;
     this.hiddenLogs = show ? others : { ...others, [id]: true };

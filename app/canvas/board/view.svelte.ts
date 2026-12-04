@@ -1,8 +1,8 @@
 // How the board is drawn: its zoom and position, short cards when zoomed out, and each card's box on screen.
-import type { Point } from '../../../src/core/map/arrange.ts';
-import type { Box } from '../../../src/core/map/cables.ts';
-import { doc } from '../doc.svelte.ts';
-import { TUNNEL } from '../types.ts';
+import type { Point } from '../../src/core/map/arrange.ts';
+import type { Box } from '../../src/core/map/cables.ts';
+import { doc } from './doc.svelte.ts';
+import { TUNNEL } from './types.ts';
 
 class View {
   /** Set by the flow once it is up. */

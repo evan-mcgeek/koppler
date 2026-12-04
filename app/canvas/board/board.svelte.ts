@@ -3,10 +3,8 @@
 import { editFeature, featureOf, withoutComments, type Feature } from '../../src/core/boards/feature.ts';
 import { BOARD_FORMAT, PRESET_VERSION } from '../../src/core/stack/migrations/board/index.ts';
 import { BOARD_FILE_FORMAT, migrateBoardFile } from '../../src/core/stack/migrations/board-file/index.ts';
-import { sidesFor, type Point, type Side } from '../../src/core/map/arrange.ts';
-import { layOut, type Direction } from '../../src/core/map/layout.ts';
-import { endOffsets, orderSlots, sidePoint, SIDES, type Box, type Cable } from '../../src/core/map/cables.ts';
-import { tunnelKind } from '../../src/core/run/ports.ts';
+import { type Point } from '../../src/core/map/arrange.ts';
+import { type Box, type Cable } from '../../src/core/map/cables.ts';
 import {
   check,
   editPreset,
@@ -20,32 +18,25 @@ import {
 import type { Registry } from '../../src/engine/files/data.ts';
 import { load, post, save, type Loaded, type SavedBoard } from '../page/data.ts';
 import { toasts } from '../page/toast.svelte.ts';
-import { engine } from './elk.ts';
 import { stack } from '../page/stack.svelte.ts';
 import { doc } from './doc.svelte.ts';
 import { modes } from './mode.svelte.ts';
-import { view } from './layout/view.svelte.ts';
+import { view } from './view.svelte.ts';
 import { reach } from './infra/reach.svelte.ts';
 import { infraPlan } from './infra/plan.svelte.ts';
 import { focus, unselected } from './focus.svelte.ts';
+import { infraCards } from './infra/cards.svelte.ts';
+import { placement } from './layout/placement.svelte.ts';
+import { drag } from './layout/drag.svelte.ts';
+import { arrange } from './layout/arrange.ts';
 import { notesOf, discoverOf, discoverKept, layoutOf, placeIn, keptCable, card, keptLayout } from './kept.ts';
 import {
   type CableEdge,
   type CardData,
-  type Size,
   type Deleted,
   type Opened,
   type CardNode,
-  type TunnelNode,
-  type DatabaseNode,
-  type QueueNode,
   type InfraNode,
-  tunnelKey,
-  TUNNEL,
-  SNAP,
-  PAD,
-  LAYOUTS,
-  PLACE,
   cable,
   type DiscoverState,
 } from './types.ts';
@@ -54,480 +45,6 @@ import { type KnownStack, type StackApp } from '../page/stack.svelte.ts';
 class Board {
   /** An exported page: Discover to read, with nothing to change and nowhere to save. */
   viewOnly = $state(false);
-  /** The apps whose new tunnel cards still wait for their real place. */
-  unplaced = $state.raw<string[]>([]);
-
-  setDatabase(id: string, local: boolean): void {
-    const { [id]: _was, ...others } = doc.databases;
-    doc.databases = local ? { ...others, [id]: 'local' } : others;
-    this.syncInfra();
-  }
-  /** Runs an app this one calls locally too: on the board if it is not, and cabled. */
-  callLocally(from: string, to: string): void {
-    this.add(to);
-    if (doc.nodes.some(node => node.id === to)) this.connect(from, to);
-  }
-  setQueue(id: string, local: boolean): void {
-    const { [id]: _was, ...others } = doc.queues;
-    doc.queues = local ? { ...others, [id]: 'local' } : others;
-    this.syncInfra();
-  }
-
-  /** How much of a card's bottom edge the tunnel cards under it cover, and whether they sit at its right end. */
-  #coveredBelow(id: string) {
-    const card = view.boxes.get(id);
-    const under = infraPlan
-      .ledBy(id)
-      .flatMap(key => view.infraBoxes.get(key) ?? [])
-      .filter(box => card && box.y > card.y && box.x < card.x + card.w && box.x + box.w > card.x);
-    return {
-      covered: under.length ? Math.max(...under.map(box => box.w + 12)) : 0,
-      atRight: !!card && !!under.length && under.every(box => Math.abs(box.x + box.w - card.x - card.w) < 2),
-    };
-  }
-  ends = $derived(
-    endOffsets(doc.cables, { cardOf: id => view.boxes.get(id), coveredBelow: id => this.#coveredBelow(id) }),
-  );
-
-  /**
-   * Tunnel cards go on the first side of their app its cables do not use (below, else right, left, above), so they
-   * are never in front of cables, stacked there as one block with the app.
-   */
-  #beside(
-    id: string,
-    cards: InfraNode[],
-    size: Size = view.boxes.get(id) ?? { w: 260, h: 200 },
-    ownOnly = false,
-    at?: Side,
-  ): InfraNode[] {
-    const app = doc.nodes.find(node => node.id === id);
-    const led = new Set(ownOnly ? infraPlan.ownedBy(id) : infraPlan.ledBy(id));
-    if (!app || !led.size) return cards;
-    const box = { ...app.position, ...size };
-    const side = at ?? infraPlan.infraSide(id);
-    let y = side === 'bottom' ? box.y + box.h + TUNNEL.gap / 2 : side === 'top' ? box.y - TUNNEL.gap / 2 : box.y;
-    return cards.map(card => {
-      if (!led.has(card.id)) return card;
-      const size = view.infraBoxes.get(card.id) ?? TUNNEL;
-      if (side === 'top') y -= size.h;
-      const x = side === 'right' ? box.x + box.w + TUNNEL.gap : side === 'left' ? box.x - TUNNEL.gap - size.w : box.x;
-      const placed = { ...card, position: { x, y } };
-      y += side === 'top' ? -TUNNEL.gap / 2 : size.h + TUNNEL.gap / 2;
-      return placed;
-    });
-  }
-
-  /**
-   * The cards an app leads that hang under it stay clear of it, however it grew (its steps showing as the page filled
-   * in, a note): its own at least the usual gap under it, and none over the card above it.
-   */
-  /** Each tunnel, queue or outside card's width when last drawn. */
-  #widths: Record<string, number | undefined> = {};
-  /**
-   * A tunnel, queue or outside card that turned wider and now lies on an app card moves out to the side it is on, the
-   * usual half gap away. One merely placed or dragged there stays.
-   */
-  #offApps(apps: CardNode[], cards: InfraNode[]): InfraNode[] {
-    return cards.map(card => {
-      const w = card.measured?.width;
-      const h = card.measured?.height;
-      const was = this.#widths[card.id];
-      if (w) this.#widths[card.id] = w;
-      if (card.dragging || !w || !h || (was !== undefined && w <= was)) return card;
-      let { x } = card.position;
-      const { y } = card.position;
-      for (const app of apps) {
-        const aw = app.measured?.width;
-        const ah = Math.max(app.measured?.height ?? 0, view.fullHeights[app.id] ?? 0);
-        if (!aw || !ah) continue;
-        const { x: ax, y: ay } = app.position;
-        if (x >= ax + aw || ax >= x + w || y >= ay + ah || ay >= y + h) continue;
-        x = x + w / 2 < ax + aw / 2 ? ax - w - TUNNEL.gap / 2 : ax + aw + TUNNEL.gap / 2;
-      }
-      return x === card.position.x ? card : { ...card, position: { x, y } };
-    });
-  }
-  #clear(apps: CardNode[], cards: InfraNode[]): InfraNode[] {
-    let result = cards;
-    for (const { id, position, measured } of apps) {
-      // Zoomed out the card is short; the board is kept for its full size, when that is known.
-      const height = Math.max(measured?.height ?? 0, view.brief ? (view.fullHeights[id] ?? 0) : 0);
-      const width = measured?.width;
-      if (!height || !width) continue;
-      const own = new Set(infraPlan.ownedBy(id));
-      const led = new Set(infraPlan.ledBy(id));
-      const under = result
-        .filter(card => {
-          const w = view.infraBoxes.get(card.id)?.w ?? TUNNEL.w;
-          return (
-            led.has(card.id) &&
-            card.position.y >= position.y &&
-            card.position.x < position.x + width &&
-            position.x < card.position.x + w
-          );
-        })
-        .sort((a, b) => a.position.y - b.position.y);
-      // Its own cards keep the usual gap under it. A queue shared with other apps is not the app's to push: it only
-      // never sits on one of the app's own cards above it.
-      const app = position.y + height;
-      let bottom = -Infinity;
-      const moved: Record<string, number> = {};
-      for (const card of under) {
-        // One that has to move gets the usual half gap; one merely close stays where it is.
-        const floor = own.has(card.id) ? app + TUNNEL.gap / 2 : -Infinity;
-        const y =
-          card.position.y >= Math.max(bottom, floor) ? card.position.y : Math.max(bottom + TUNNEL.gap / 2, floor);
-        if (y !== card.position.y) moved[card.id] = y;
-        // The next one moves only where it would overlap this one: a stack keeps its own spacing.
-        bottom = y + (view.infraBoxes.get(card.id)?.h ?? TUNNEL.h);
-      }
-      if (Object.keys(moved).length)
-        result = result.map(card => {
-          const y = moved[card.id];
-          return y === undefined ? card : { ...card, position: { x: card.position.x, y } };
-        });
-    }
-    return result;
-  }
-
-  /** Brings the tunnel cards in line with the plan: a card for each tunnel, new ones beside the app that leads them. */
-  syncInfra(at: Record<string, Point | undefined> = {}): void {
-    const before = new Map(doc.infra.map(card => [card.id, card]));
-    const fresh: string[] = [];
-    const tunnels = infraPlan.shownPlan.map((tunnel): TunnelNode => {
-      const id = tunnelKey(tunnel);
-      const kept = before.get(id);
-      if (!kept && !at[id]) fresh.push(tunnel.apps[0] ?? '');
-      const need = tunnel.apps.flatMap(app => reach.tunnelsOf(app)).find(one => one.tunnel === tunnel.host);
-      const note = (need as { note?: unknown } | undefined)?.note;
-      return {
-        ...kept,
-        id,
-        type: 'tunnel',
-        deletable: false,
-        position: kept?.position ?? at[id] ?? { x: 0, y: 0 },
-        data: {
-          what: tunnel.what,
-          local: `${tunnel.bind}:${String(tunnel.port)}`,
-          moved: !!tunnel.settings || !!tunnel.needsAlias,
-          host: tunnel.host,
-          about: [
-            tunnel.settings
-              ? `Moved from port ${String(tunnel.original)} so it does not clash with another tunnel on the board.`
-              : '',
-            tunnel.needsAlias
-              ? `Keeps port ${String(tunnel.port)} on its own loopback address, ${tunnel.bind}, so it does not clash (needs sudo once).`
-              : '',
-            typeof note === 'string' ? note : '',
-          ].filter(Boolean),
-          apps: tunnel.apps,
-          settings: infraPlan.tunnelPath(tunnel.apps[0] ?? '', tunnel.host),
-          rows: infraPlan.behind(tunnel.host).map(database => ({
-            database,
-            name: reach.databaseName(database),
-            use: doc.databases[database]
-              ? 'local'
-              : infraPlan.boardDatabases
-                    .find(one => one.id === database)
-                    ?.apps.some(app => infraPlan.tunnelShown(app, database))
-                ? 'deployed'
-                : 'hidden',
-          })),
-        },
-      };
-    });
-    const databases = infraPlan.boardDatabases.map(({ id: database, apps }): DatabaseNode => {
-      const id = `database:${database}`;
-      const kept = before.get(id);
-      if (!kept && !at[id]) fresh.push(apps[0] ?? '');
-      const host = reach.database(database)?.tunnel;
-      const tunnel = host ? infraPlan.plan.find(one => one.host === host) : undefined;
-      const kind = stack.resolved?.databases?.[database]?.kind ?? '';
-      return {
-        ...(kept as DatabaseNode | undefined),
-        id,
-        type: 'database',
-        deletable: false,
-        position: kept?.position ?? at[id] ?? { x: 0, y: 0 },
-        data: {
-          database,
-          name: reach.databaseName(database),
-          kind: kind.toUpperCase(),
-          local: !!doc.databases[database],
-          tunnel: tunnel ? `the ${tunnelKind({ tunnel: tunnel.host })} tunnel` : '',
-          through: tunnel
-            ? `${tunnel.bind}:${String(tunnel.port)}`
-            : host
-              ? `localhost:${String(reach.database(database)?.port ?? '')}`
-              : '',
-          apps,
-        },
-      };
-    });
-    const env = stack.env.toUpperCase();
-    const name = (app: string) => reach.facts?.apps[app]?.name ?? app;
-    const queues = infraPlan.boardQueues.map((one): QueueNode => {
-      const id = `queue:${one.id}`;
-      const kept = before.get(id);
-      const lead = infraPlan.leadOf(one);
-      if (!kept && !at[id] && lead) fresh.push(lead);
-      const local = doc.queues[one.id] === 'local';
-      // One read through a deployed pipe or rule takes nothing off the deployed queue on this Mac.
-      const readers = one.reads.filter(app => infraPlan.onBoard.has(app) && !infraPlan.readVia(app, one.id)).map(name);
-      const shares = !local && readers.length ? readers.join(' and ') : '';
-      return {
-        ...(kept as QueueNode | undefined),
-        id,
-        type: 'queue',
-        deletable: false,
-        position: kept?.position ?? at[id] ?? { x: 0, y: 0 },
-        data: {
-          queue: one.id,
-          name: one.queue.name,
-          kind: one.queue.type === 'eventbridge' ? 'BUS' : one.queue.type.toUpperCase(),
-          local,
-          shares: shares ? `Your local ${shares} reads the ${env} queue` : '',
-          about: [
-            one.queue.envs?.[stack.env]?.queue ?? one.queue.queue ?? one.id,
-            shares
-              ? `It takes messages the deployed ${env} reader would get. Switch to Local to give your run its own copy.`
-              : '',
-          ].filter(Boolean),
-        },
-      };
-    });
-    let cards: InfraNode[] = [...tunnels, ...databases, ...queues];
-    for (const lead of fresh) cards = this.#beside(lead, cards);
-    doc.infra = cards;
-    this.unplaced = [...new Set([...this.unplaced, ...fresh])];
-  }
-
-  /** New tunnel cards were placed by guess: put right once their app and they have their real sizes. */
-  settle(): void {
-    const sized = (cards: { measured?: { width?: number } }[]) => cards.every(card => card.measured?.width);
-    const waiting = this.unplaced.length;
-    if (!waiting || !sized(doc.nodes) || !sized(doc.infra)) return;
-    let cards = doc.infra;
-    for (const lead of this.unplaced) cards = this.#beside(lead, cards);
-    this.unplaced = [];
-    doc.infra = cards;
-  }
-
-  /** An app that moves takes the tunnel cards it leads along. */
-  /** The cards an app leads that sit under what was its bottom edge, moved down or up as it grows or shrinks. */
-  pushed(id: string, bottom: number, by: number, cards: InfraNode[]): InfraNode[] {
-    const led = new Set(infraPlan.ledBy(id));
-    return cards.map(card =>
-      led.has(card.id) && card.position.y >= bottom
-        ? { ...card, position: { x: card.position.x, y: card.position.y + by } }
-        : card,
-    );
-  }
-  /** Moved with its app: its own cards (tunnels, queues only it uses). A shared queue stays where it is put. */
-  followed(id: string, by: Point, cards: InfraNode[]): InfraNode[] {
-    const led = new Set(infraPlan.ownedBy(id));
-    return cards.map(card =>
-      led.has(card.id) && !card.selected && !card.dragging
-        ? { ...card, position: { x: card.position.x + by.x, y: card.position.y + by.y } }
-        : card,
-    );
-  }
-
-  /** Turns off the tunnels of every app that uses this one. ponytail: per tunnel, once apps have several. */
-  hideTunnel(key: string): void {
-    const card = doc.infra.find(one => one.id === key);
-    const apps = new Set(card?.type === 'tunnel' ? card.data.apps : []);
-    doc.nodes = doc.nodes.map(node =>
-      apps.has(node.id) ? { ...node, data: { ...node.data, hideTunnels: true } } : node,
-    );
-  }
-
-  /** The cards as the flow draws them: short ones in the middle of their full form's room. */
-  flowNodes(): (CardNode | InfraNode)[] {
-    return [...doc.nodes, ...doc.infra].map(node => {
-      const position = view.shown(node.position, node.id);
-      this.#handed.set(node.id, position);
-      return { ...node, position };
-    });
-  }
-  /** Where each card was last handed to the flow: a card still there was not moved, whatever its form now. */
-  #handed = new Map<string, Point>();
-  /** Each card's height when last drawn, and in which form (far away, Live): growing in the same form pushes others. */
-  #heights: Record<string, { brief: string; height: number } | undefined> = {};
-  /**
-   * Takes the cards as the flow drew them, after a drag, the arrow keys or a change of size. `brief` names the form
-   * cards are drawn in; until `settled` (the first status shown) cards are still filling in, and their growth pushes
-   * nothing. True when a card's change of size moved others.
-   */
-  fromFlow(drawn: (CardNode | InfraNode)[], brief: string, settled: boolean): boolean {
-    // The flow has the cards where they are drawn: one it moved is kept where that is on the full board.
-    const kept = new Map([...doc.nodes, ...doc.infra].map(node => [node.id, node]));
-    const snapped: string[] = [];
-    const all = drawn.map(drawnNode => {
-      const at = kept.get(drawnNode.id);
-      // A card being dragged snaps: an app to where one of its cables runs straight, a tunnel, queue or outside card
-      // into line with the card it is linked to, when that is close.
-      const moving = drawnNode.dragging || at?.dragging;
-      const node = moving
-        ? {
-            ...drawnNode,
-            position:
-              drawnNode.type === 'app'
-                ? this.#straight(drawnNode.id, drawnNode.position, snapped)
-                : this.#align(drawnNode.id, drawnNode.position, snapped),
-          }
-        : drawnNode;
-      if (at?.dragging && !node.dragging) return { ...node, position: view.dropped(node.id, node.position) };
-      const was = at && (this.#handed.get(at.id) ?? view.shown(at.position, at.id));
-      return at && was?.x === node.position.x && was.y === node.position.y
-        ? { ...node, position: at.position }
-        : { ...node, position: view.stored(node.position, node.id) };
-    }) as (CardNode | InfraNode)[];
-    // What snapped shows while the drag lasts; a card let go shows nothing.
-    const shown = drawn.every(node => !node.dragging) ? [] : snapped;
-    if (shown.join() !== this.snapped.join()) this.snapped = shown;
-    // An app the library moved (a drag, the arrow keys) takes its tunnel cards along, in the same step.
-    const was = new Map(doc.nodes.map(node => [node.id, node.position]));
-    const grew: Record<string, { bottom: number; by: number }> = {};
-    /** Apps whose card got its size or changed it now: only that clears the cards under them. */
-    const resized: string[] = [];
-    let infra = all.filter(node => node.type !== 'app');
-    let apps = all.filter(node => node.type === 'app');
-    for (const { id, measured } of apps) {
-      // Grown or shrunk in the same form, it moves the app cards under it too, each with its own tunnel cards.
-      // ponytail: only the cards straight under it; a card under one of those, off to the side, stays.
-      const last = this.#heights[id];
-      const height = measured?.height;
-      if (height) this.#heights[id] = { brief, height };
-      if (height && height !== last?.height) resized.push(id);
-      // Only growing in the same form moves what is under it: a change of form is drawn in the full form's room.
-      const by = settled && last?.brief === brief && height ? height - last.height : 0;
-      if (by) grew[id] = { bottom: last?.height ?? 0, by };
-      const box = view.boxes.get(id);
-      if (by && box) {
-        const under = (other: Box | undefined) =>
-          !!other && other.y >= box.y + (last?.height ?? 0) && other.x < box.x + box.w && box.x < other.x + other.w;
-        for (const below of apps.filter(node => node.id !== id && under(view.boxes.get(node.id))))
-          infra = this.followed(below.id, { x: 0, y: by }, infra);
-        apps = apps.map(node =>
-          node.id !== id && under(view.boxes.get(node.id))
-            ? { ...node, position: { x: node.position.x, y: node.position.y + by } }
-            : node,
-        );
-      }
-    }
-    for (const { id, position } of apps) {
-      // A card that grows or shrinks (its steps open, a note) moves the cards stacked under it by as much.
-      const grown = grew[id];
-      if (grown) infra = this.pushed(id, position.y + grown.bottom, grown.by, infra);
-      const from = was.get(id);
-      if (from && (from.x !== position.x || from.y !== position.y))
-        infra = this.followed(id, { x: position.x - from.x, y: position.y - from.y }, infra);
-    }
-    infra = this.#clear(
-      apps.filter(app => resized.includes(app.id)),
-      infra,
-    );
-    infra = this.#offApps(apps, infra);
-    doc.nodes = apps;
-    doc.infra = infra;
-    return Object.keys(grew).length > 0;
-  }
-
-  /** Where a dragged card goes so that its nearest almost straight cable is straight: each way, the smallest step. */
-  #straight(id: string, to: Point, snapped: string[]): Point {
-    const box = view.boxes.get(id);
-    if (!box) return to;
-    const near = SNAP / (view.place?.zoom ?? 1);
-    const moved = { ...box, x: to.x, y: to.y };
-    const end = (index: number, which: 'from' | 'to', card: Box) => {
-      const one = doc.cables[index];
-      if (!one) return undefined;
-      const side = one[`${which}Side`];
-      const at = sidePoint(card, side);
-      const by = this.ends.offset[`${String(index)}|${which}`] ?? 0;
-      return { side, at: SIDES[side][0] === 0 ? { ...at, x: at.x + by } : { ...at, y: at.y + by } };
-    };
-    type Snap = { by: number; cable: string };
-    let x: Snap | undefined;
-    let y: Snap | undefined;
-    doc.cables.forEach((one, index) => {
-      const mine = one.from === id ? 'from' : one.to === id ? 'to' : null;
-      if (!mine || one.from === one.to) return;
-      const theirs = mine === 'from' ? 'to' : 'from';
-      const other = view.boxes.get(one[theirs]);
-      if (!other || doc.nodes.some(node => node.id === one[theirs] && node.dragging)) return;
-      const here = end(index, mine, moved);
-      const there = end(index, theirs, other);
-      if (!here || !there) return;
-      // A cable leaving sideways is straight when its ends are level; one leaving up or down, when they are in line.
-      const level = SIDES[here.side][0] !== 0;
-      const by = level ? there.at.y - here.at.y : there.at.x - here.at.x;
-      const snap = { by, cable: `${one.from}>${one.to}` };
-      if (Math.abs(by) > near) return;
-      if (level && (!y || Math.abs(by) < Math.abs(y.by))) y = snap;
-      if (!level && (!x || Math.abs(by) < Math.abs(x.by))) x = snap;
-    });
-    // Its links to tunnel, queue and outside cards snap from this end too: middles in line. Its own cards move with it.
-    const own = new Set(infraPlan.ownedBy(id));
-    const partners = [
-      ...infraPlan.links.filter(link => link.from === id).map(link => link.to),
-      ...infraPlan.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
-    ].filter(partner => !own.has(partner));
-    for (const partner of new Set(partners)) {
-      const other = view.infraBoxes.get(partner);
-      if (!other || doc.infra.some(card => card.id === partner && card.dragging)) continue;
-      const gapX = Math.max(other.x - (moved.x + moved.w), moved.x - (other.x + other.w));
-      const gapY = Math.max(other.y - (moved.y + moved.h), moved.y - (other.y + other.h));
-      const stacked = gapY >= gapX;
-      const by = stacked
-        ? other.x + other.w / 2 - (moved.x + moved.w / 2)
-        : other.y + other.h / 2 - (moved.y + moved.h / 2);
-      if (Math.abs(by) > near) continue;
-      const snap = { by, cable: `${id}>${partner}` };
-      if (stacked && (!x || Math.abs(by) < Math.abs(x.by))) x = snap;
-      if (!stacked && (!y || Math.abs(by) < Math.abs(y.by))) y = snap;
-    }
-    const dx = x?.by ?? 0;
-    const dy = y?.by ?? 0;
-    for (const snap of [x, y]) if (snap) snapped.push(snap.cable, snap.cable.split('>').reverse().join('>'));
-    return { x: to.x + dx, y: to.y + dy };
-  }
-  /**
-   * Where a dragged tunnel, queue or outside card goes: its middle in line with the middle of a card it is linked to,
-   * across the way the link runs, when that is close.
-   */
-  #align(id: string, to: Point, snapped: string[]): Point {
-    const box = view.infraBoxes.get(id);
-    if (!box) return to;
-    const near = SNAP / (view.place?.zoom ?? 1);
-    const me = { ...box, x: to.x, y: to.y };
-    const partners = [
-      ...infraPlan.links.filter(link => link.to === id).map(link => link.from),
-      ...infraPlan.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
-    ];
-    type Snap = { by: number; partner: string };
-    let x: Snap | undefined;
-    let y: Snap | undefined;
-    for (const partner of new Set(partners)) {
-      const other = view.boxes.get(partner) ?? view.infraBoxes.get(partner);
-      if (!other || [...doc.nodes, ...doc.infra].some(node => node.id === partner && node.dragging)) continue;
-      const gapX = Math.max(other.x - (me.x + me.w), me.x - (other.x + other.w));
-      const gapY = Math.max(other.y - (me.y + me.h), me.y - (other.y + other.h));
-      // Above or below the other card it lines up across; beside it, up and down.
-      const stacked = gapY >= gapX;
-      const by = stacked ? other.x + other.w / 2 - (me.x + me.w / 2) : other.y + other.h / 2 - (me.y + me.h / 2);
-      if (Math.abs(by) > near) continue;
-      const best = stacked ? x : y;
-      if (best && Math.abs(best.by) <= Math.abs(by)) continue;
-      if (stacked) x = { by, partner };
-      else y = { by, partner };
-    }
-    for (const snap of [x, y]) if (snap) snapped.push(`${snap.partner}>${id}`, `${id}>${snap.partner}`);
-    return { x: me.x + (x?.by ?? 0), y: me.y + (y?.by ?? 0) };
-  }
-  /** The cables and links a dragged card has snapped straight, shown while the drag lasts. */
-  snapped = $state.raw<string[]>([]);
 
   /** Whether the last change reached the server. */
   unsaved = $state(false);
@@ -623,7 +140,7 @@ class Board {
   /** Puts back a board held as text: its cards, cables and the cards beside them. */
   setContent(back: string): void {
     const infra = doc.restore(back);
-    this.syncInfra(infra);
+    infraCards.syncInfra(infra);
     doc.infra = doc.infra.map(card => ({ ...card, position: infra[card.id] ?? card.position }));
   }
   /** The user's own boards, as they are stored. */
@@ -881,7 +398,7 @@ class Board {
     const back = [...this.own, ...stack.team].find(one => one.name === doc.name);
     this.newBoard();
     this.scratch = true;
-    this.add(id);
+    placement.add(id);
     this.opened = 'fit';
     return back;
   }
@@ -967,7 +484,7 @@ class Board {
     doc.edges = preset.edges.map(({ from, to }) => keptCable(from, to, at, placed ? layout.sides : undefined));
     // The board before's tunnel and queue cards are not this one's: each goes where this board kept it, or beside its app.
     doc.infra = [];
-    this.syncInfra(placed ? (layout.infra ?? {}) : {});
+    infraCards.syncInfra(placed ? (layout.infra ?? {}) : {});
     this.opened = placed ? 'fit' : 'arrange';
     return { notes };
   }
@@ -1072,7 +589,7 @@ class Board {
     view.place = zoom && pan ? { x: pan.x, y: pan.y, zoom } : undefined;
     this.#unhide();
     // After the view: a new card goes on a spot that is on screen.
-    this.syncInfra((saved?.infra ?? {}) as Record<string, Point | undefined>);
+    infraCards.syncInfra((saved?.infra ?? {}) as Record<string, Point | undefined>);
   }
   /** Puts back the apps of the board on screen it was kept with, hidden, that the stack can show now, as it opens them. */
   #unhide(): void {
@@ -1090,7 +607,7 @@ class Board {
       if (!node) continue;
       if (place) doc.nodes = [...doc.nodes, ...this.#opened(id, node, place)];
       else {
-        this.add(id);
+        placement.add(id);
         doc.nodes = doc.nodes.map(card => (card.id === id ? (this.#opened(id, node, card.position)[0] ?? card) : card));
       }
     }
@@ -1244,72 +761,6 @@ class Board {
     };
   }
 
-  /** Puts an app on the board: where it is dropped, its header under the pointer, or else in the first empty spot of what is on screen, scanning rows from the top left. */
-  add(id: string, dropped?: Point): void {
-    const app = stack.app(id);
-    if (!app || app.outside || app.schedule || !app.cloned || doc.nodes.some(node => node.id === id)) return;
-    if (dropped) {
-      const at = view.toFlow(dropped);
-      this.#addOnly(card(app, view.stored({ x: at.x - PLACE.w / 2, y: at.y - 22 })));
-      return;
-    }
-    const screen = view.area();
-    const from = view.toFlow({ x: screen.left, y: screen.top });
-    const to = view.toFlow({ x: screen.right, y: screen.bottom });
-    // A card added a moment ago is not measured yet: it takes a card's usual room where it is.
-    const taken = doc.nodes.map(
-      ({ id, position }) => view.boxes.get(id) ?? { ...view.shown(position, id), w: PLACE.w, h: PLACE.h },
-    );
-    const free = (x: number, y: number) =>
-      taken.every(
-        box =>
-          x + PLACE.w + PLACE.gap <= box.x ||
-          box.x + box.w + PLACE.gap <= x ||
-          y + PLACE.h + PLACE.gap <= box.y ||
-          box.y + box.h + PLACE.gap <= y,
-      );
-    // In line with the cards already there and a gap after one, before the rest of the screen.
-    const grid = (start: number, end: number, size: number) =>
-      Array.from(
-        { length: Math.max(0, Math.floor((end - size - start - 40) / 40) + 1) },
-        (_, at) => start + 40 + at * 40,
-      );
-    const ascending = (a: number, b: number) => a - b;
-    // The places beside the cards come first, whatever the view shows to their left.
-    const first = <T>(own: T[], rest: T[]) => [...new Set([...own, ...rest])];
-    const rows = first(taken.map(box => box.y).sort(ascending), grid(from.y, to.y, PLACE.h)).filter(
-      y => y >= from.y && y + PLACE.h <= to.y,
-    );
-    const columns = first(
-      taken.map(box => box.x + box.w + PLACE.gap).sort(ascending),
-      grid(from.x, to.x, PLACE.w),
-    ).filter(x => x >= from.x && x + PLACE.w <= to.x);
-    let spot: Point | undefined;
-    for (const y of rows) {
-      spot = columns.filter(x => free(x, y)).map(x => ({ x, y }))[0];
-      if (spot) break;
-    }
-    const step = doc.nodes.length * 32;
-    this.#addOnly(card(app, view.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
-  }
-  /** A card joins the board as the only one selected, so what was selected before is not dragged along with it. */
-  #addOnly(card: CardNode): void {
-    doc.infra = doc.infra.map(unselected);
-    doc.edges = doc.edges.map(unselected);
-    doc.nodes = [...doc.nodes.map(unselected), { ...card, selected: true }];
-  }
-
-  /** Leaves an app out of the log of every app, or brings it back. */
-  /** The app's name in the log of every app: the user's own short one, else its name. */
-  /** A cable between two cards, on the sides that face each other. */
-  connect(from: string, to: string): void {
-    const size = (id: string) => view.boxes.get(id) ?? { w: 260, h: 160 };
-    // From the cards themselves: one added a moment ago has a place before it has a size.
-    const at = Object.fromEntries(doc.nodes.map(({ id, position }) => [id, position]));
-    const drawn = cable(from, to, sidesFor(at, { from, to }, 'down', size));
-    doc.edges = [...doc.edges.filter(edge => edge.id !== drawn.id), drawn];
-  }
-
   /** A change made from the terminal: on the board on screen as if made here, on another board where it is kept. Gives whether anything changed. */
   edit(name: string, change: BoardEdit, create = false): boolean {
     if (doc.name !== name) {
@@ -1330,12 +781,12 @@ class Board {
     const hidden = (change.remove ?? []).filter(id => this.hidden.includes(id));
     this.dropHidden(hidden);
     for (const id of change.remove ?? []) doc.remove(id);
-    for (const id of change.add ?? []) this.add(id);
+    for (const id of change.add ?? []) placement.add(id);
     for (const [id, branch] of Object.entries(change.branch ?? {})) doc.set(id, { branch });
     for (const [id, note] of Object.entries(change.note ?? {})) doc.set(id, { note });
     for (const { from, to } of change.uncable ?? []) doc.cut(from, to);
     for (const { from, to } of change.cable ?? [])
-      if (on(from) && on(to) && !doc.edges.some(edge => edge.id === `${from}>${to}`)) this.connect(from, to);
+      if (on(from) && on(to) && !doc.edges.some(edge => edge.id === `${from}>${to}`)) placement.connect(from, to);
     // Laid out once the cards have their sizes, as a board opened with no places is.
     if (change.arrange) this.opened = 'arrange';
     if (change.feature) doc.feature = editFeature(doc.feature, change.feature);
@@ -1343,83 +794,51 @@ class Board {
     return doc.content() !== before || !!change.arrange || hidden.length > 0;
   }
 
-  #arranged = { key: '', version: 0 };
-  /**
-   * Arrange: places the cards, picks each cable's sides and its order along them, and drops the waypoints.
-   * Pressed again on the board as it left it, it gives the next of its layouts.
-   */
-  async arrange(card = (id: string): Size => view.boxes.get(id) ?? { w: 260, h: 160 }): Promise<void> {
-    const key = () => JSON.stringify(doc.nodes.map(({ id, position }) => [id, position.x, position.y]));
-    const was = key();
-    let version = was === this.#arranged.key ? this.#arranged.version + 1 : 0;
-    // A layout that leaves every card where it is goes on to the next one.
-    for (let tries = 0; tries < LAYOUTS.length; tries++, version++) {
-      if (!(await this.#place(card, LAYOUTS[version % LAYOUTS.length] ?? 'DOWN'))) return;
-      if (key() !== was) break;
-    }
-    this.#arranged = { key: key(), version };
+  // Where cards go, until each caller reads it from the placement, drag and infra card stores.
+  syncInfra: typeof infraCards.syncInfra = (...args) => {
+    infraCards.syncInfra(...args);
+  };
+  settle: typeof infraCards.settle = (...args) => {
+    infraCards.settle(...args);
+  };
+  pushed: typeof infraCards.pushed = (...args) => infraCards.pushed(...args);
+  followed: typeof infraCards.followed = (...args) => infraCards.followed(...args);
+  hideTunnel: typeof infraCards.hideTunnel = (...args) => {
+    infraCards.hideTunnel(...args);
+  };
+  setDatabase: typeof infraCards.setDatabase = (...args) => {
+    infraCards.setDatabase(...args);
+  };
+  setQueue: typeof infraCards.setQueue = (...args) => {
+    infraCards.setQueue(...args);
+  };
+  add: typeof placement.add = (...args) => {
+    placement.add(...args);
+  };
+  connect: typeof placement.connect = (...args) => {
+    placement.connect(...args);
+  };
+  callLocally: typeof placement.callLocally = (...args) => {
+    placement.callLocally(...args);
+  };
+  flowNodes: typeof drag.flowNodes = (...args) => drag.flowNodes(...args);
+  fromFlow: typeof drag.fromFlow = (...args) => drag.fromFlow(...args);
+  arrange: typeof arrange = (...args) => arrange(...args);
+  get ends(): typeof infraCards.ends {
+    return infraCards.ends;
   }
-
-  /** Lays the board out in one direction; false when the board changed while the layout was worked out. */
-  async #place(card: (id: string) => Size, direction: Direction): Promise<boolean> {
-    const dir = direction === 'DOWN' ? 'down' : 'right';
-    const nodes = doc.nodes;
-    const links = doc.cables.map(({ from, to }) => ({ from, to }));
-    // An app is given the room of its tunnel cards too: top-down beside it when it calls others, else under it. Its
-    // cables keep off that side, and the cards go exactly there.
-    const reserved = (id: string): Side =>
-      dir === 'down' && links.some(link => link.from === id) ? 'right' : 'bottom';
-    const size = (id: string) => {
-      const led = infraPlan
-        .ledBy(id)
-        .filter(key => infraPlan.ownedBy(id).includes(key))
-        .map(key => view.infraBoxes.get(key) ?? TUNNEL);
-      const { w, h } = card(id);
-      if (!led.length) return { w, h };
-      const tall = led.reduce((sum, box) => sum + box.h + TUNNEL.gap / 2, 0);
-      const wide = Math.max(...led.map(box => box.w));
-      return dir === 'down' && links.some(link => link.from === id)
-        ? { w: w + TUNNEL.gap + wide, h: Math.max(h, tall) }
-        : { w: Math.max(w, wide), h: h + tall };
-    };
-    // Queues and outside systems take their place in the flow: who sends, the queue, who reads; who calls out.
-    // An app's own queues stay in its stack, as its tunnels do.
-    const owner = new Map(doc.nodes.flatMap(node => infraPlan.ownedBy(node.id).map(key => [key, node.id] as const)));
-    const joined = doc.infra.filter(one => one.type !== 'tunnel' && !owner.has(one.id)).map(one => one.id);
-    const onBoard = (id: string) => joined.includes(id) || doc.cards.some(node => node.id === id);
-    // A link to or from an app's own queue is the app's: whoever reads that queue comes after the app.
-    const via = (id: string) => owner.get(id) ?? id;
-    const flows = infraPlan.flows
-      .map(({ from, to }) => ({ from: via(from), to: via(to) }))
-      .filter(({ from, to }) => from !== to && onBoard(from) && onBoard(to));
-    const ids = [...doc.nodes.map(node => node.id), ...joined];
-    const sizeOf = (id: string) => (joined.includes(id) ? (view.infraBoxes.get(id) ?? { w: 220, h: 70 }) : size(id));
-    const laid = await layOut(
-      ids.map(id => ({ id, ...sizeOf(id) })),
-      [...links, ...flows].map((link, n) => ({ id: String(n), ...link })),
-      direction,
-      engine(),
-    );
-    if (doc.nodes !== nodes) return false;
-    const placed = Object.fromEntries(
-      Object.entries(laid.at).map(([id, { x, y }]) => [id, { x: x + PAD + 40, y: y + PAD + 40 }]),
-    );
-    const keep = Object.fromEntries(
-      doc.nodes.filter(node => infraPlan.ownedBy(node.id).length).map(node => [node.id, reserved(node.id)]),
-    );
-    const cables: Cable[] = links.map(link => ({ ...link, ...sidesFor(placed, link, dir, card, keep) }));
-    orderSlots(cables, id => ({ ...(placed[id] ?? { x: 0, y: 0 }), ...card(id) }));
-    doc.nodes = doc.nodes.map(node => ({ ...node, position: placed[node.id] ?? node.position }));
-    doc.edges = cables.map(({ from, to, ...data }) => cable(from, to, data));
-    let cards: InfraNode[] = doc.infra.map(one => {
-      const at = placed[one.id];
-      return at ? { ...one, position: at } : one;
-    });
-    for (const node of doc.nodes) cards = this.#beside(node.id, cards, card(node.id), true, keep[node.id]);
-    doc.infra = cards;
-    return true;
+  get unplaced(): typeof infraCards.unplaced {
+    return infraCards.unplaced;
   }
-
+  set unplaced(value: typeof infraCards.unplaced) {
+    infraCards.unplaced = value;
+  }
+  get snapped(): typeof drag.snapped {
+    return drag.snapped;
+  }
+  set snapped(value: typeof drag.snapped) {
+    drag.snapped = value;
+  }
   // What the board's apps reach, its planned infra and what is picked, until each caller reads them from their stores.
   get env(): string {
     return stack.env;

@@ -21,7 +21,7 @@
   } from '@xyflow/svelte';
   import { around, facing, SIDES, type Box } from '../../src/core/map/cables.ts';
   import { along, layOut, routePath } from '../../src/core/map/layout.ts';
-  import { engine } from '../board/elk.ts';
+  import { engine } from '../board/layout/elk.ts';
   import { linksOf, sourceOf, type Card, type Link } from '../../src/core/map/discover.ts';
   import AreaFilter from '../board/AreaFilter.svelte';
   import { areaNames, chosen } from '../board/areas.svelte.ts';
