@@ -4,10 +4,10 @@ import '@xyflow/svelte/dist/style.css';
 import '../../src/fonts/fonts.css';
 import '../tokens.css';
 import '../page.css';
-import type { Exported } from '../../src/core/export.ts';
-import type { Registry } from '../../src/data.ts';
-import { appearance } from '../appearance.svelte.ts';
-import { board } from '../board.svelte.ts';
+import type { Exported } from '../../src/core/boards/export.ts';
+import type { Registry } from '../../src/engine/files/data.ts';
+import { appearance } from '../settings/appearance.svelte.ts';
+import { board } from '../board/board.svelte.ts';
 import ViewOnly from './ViewOnly.svelte';
 
 const given = document.getElementById('flows')?.textContent;

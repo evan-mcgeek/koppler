@@ -5,7 +5,7 @@ import '../src/fonts/fonts.css';
 import './tokens.css';
 import './page.css';
 import App from './App.svelte';
-import { debug } from './debug.svelte.ts';
+import { debug } from './settings/debug.svelte.ts';
 
 debug.watch();
 

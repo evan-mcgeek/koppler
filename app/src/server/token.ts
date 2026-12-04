@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { stateDir, tempDir } from '../paths.ts';
+import { stateDir, tempDir } from '../engine/files/paths.ts';
 
 const file = () => path.join(stateDir(), 'canvas-token');
 let current: string | null = null;

@@ -2,13 +2,13 @@
 // shows. Nobody writes these files by hand, so each entry is checked and each file is written whole.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fail } from '../failure.ts';
-import { readActions, updateActions, type Action } from '../engine/actions.ts';
-import { APP_ID } from '../ids.ts';
-import { readJson, writeJson } from '../json-files.ts';
-import { tempDir } from '../paths.ts';
-import { redact } from '../scrub.ts';
-import { flagValue, positional } from '../engine/output.ts';
+import { fail } from '../engine/terminal/failure.ts';
+import { readActions, updateActions, type Action } from '../engine/changes/actions.ts';
+import { APP_ID } from '../core/ids.ts';
+import { readJson, writeJson } from '../engine/files/json-files.ts';
+import { tempDir } from '../engine/files/paths.ts';
+import { redact } from '../engine/processes/scrub.ts';
+import { flagValue, positional } from '../engine/terminal/output.ts';
 
 const LOG = () => path.join(tempDir(), 'actions.json');
 /** What each kind of entry cannot do without. `checkout` is written by `koppler switch` only. */

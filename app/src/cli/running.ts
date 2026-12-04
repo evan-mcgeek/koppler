@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readClones, readData, readStack } from '../data.ts';
+import { readClones, readData, readStack } from '../engine/files/data.ts';
 import {
   alive,
   listener,
@@ -16,18 +16,18 @@ import {
   stopOne,
   tailOf,
   uptime,
-} from '../engine/processes.ts';
-import { needsLogin } from '../core/access-login.ts';
-import { run } from '../engine/run.ts';
-import { appendNote, live } from '../engine/history.ts';
-import { runLog } from '../engine/run-logs.ts';
-import { CODE, logsDir, tempDir } from '../paths.ts';
-import { redact, scrub } from '../scrub.ts';
-import { confirm, flagValue, positional, table } from '../engine/output.ts';
-import { fail } from '../failure.ts';
+} from '../engine/processes/processes.ts';
+import { needsLogin } from '../core/run/access-login.ts';
+import { run } from '../engine/run/run.ts';
+import { appendNote, live } from '../engine/processes/history.ts';
+import { runLog } from '../engine/processes/run-logs.ts';
+import { CODE, logsDir, tempDir } from '../engine/files/paths.ts';
+import { redact, scrub } from '../engine/processes/scrub.ts';
+import { confirm, flagValue, positional, table } from '../engine/terminal/output.ts';
+import { fail } from '../engine/terminal/failure.ts';
 import { newToken } from '../server/token.ts';
-import { sharedLog } from '../server/shared-log.ts';
-import type { Entry } from '../core/shared-log.ts';
+import { sharedLog } from '../server/status/shared-log.ts';
+import type { Entry } from '../core/text/shared-log.ts';
 
 const notAName = (name: string) => `${name} is not a name Koppler gives its processes`;
 
@@ -261,7 +261,7 @@ const unnamed = (line: string) => {
  * latest run log and each named log, all scrubbed of secrets and of everything that names the user or their stack.
  */
 async function debugReport(names: string[]): Promise<void> {
-  const { stacksHere } = await import('../engine/stacks.ts');
+  const { stacksHere } = await import('../engine/stack/stacks.ts');
   const stacks = stacksHere().map(stack => read(path.join(stack.dir, 'stack.json')));
   let commit: string | null = null;
   try {
@@ -291,7 +291,7 @@ export async function status(args: string[] = []): Promise<void> {
     await debugReport(positional(args));
     return;
   }
-  const { processState, stateOf } = await import('../engine/app-state.ts');
+  const { processState, stateOf } = await import('../engine/agent/app-state.ts');
   const processes = records().map(record => {
     const up = alive(record);
     return {
@@ -327,7 +327,7 @@ export async function status(args: string[] = []): Promise<void> {
     );
     let missing: Record<string, string[]> = {};
     if (stack) {
-      const { secretsStatus } = await import('../server/secrets.ts');
+      const { secretsStatus } = await import('../server/panels/secrets.ts');
       const env = live()?.env ?? stack.envs[0] ?? '';
       const declared = await secretsStatus().catch(() => ({}));
       missing = Object.fromEntries(

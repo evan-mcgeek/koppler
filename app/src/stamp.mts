@@ -4,8 +4,14 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LOGIN_PROMPT, needsLoginLine, needsLoginMessage, recentPrompts, tooManyPrompts } from './core/access-login.ts';
-import { appendMessage } from './engine/messages.ts';
+import {
+  LOGIN_PROMPT,
+  needsLoginLine,
+  needsLoginMessage,
+  recentPrompts,
+  tooManyPrompts,
+} from './core/run/access-login.ts';
+import { appendMessage } from './engine/agent/messages.ts';
 
 const [log = '', dash, ...command] = process.argv.slice(2);
 if (!log || dash !== '--' || command.length === 0) {

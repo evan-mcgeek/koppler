@@ -3,12 +3,12 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendRun, runRecord, type RunRecord } from '../engine/history.ts';
-import { answerProposal } from '../engine/boards.ts';
-import { appendAnswer, appendMessage, readMessages, refusal } from '../engine/messages.ts';
-import { CODE, tempDir } from '../paths.ts';
-import { tail } from './logs.ts';
-import { sanitizePrompt, type Prompt } from '../core/sanitize.ts';
+import { appendRun, runRecord, type RunRecord } from '../engine/processes/history.ts';
+import { answerProposal } from '../engine/stack/boards.ts';
+import { appendAnswer, appendMessage, readMessages, refusal } from '../engine/agent/messages.ts';
+import { CODE, tempDir } from '../engine/files/paths.ts';
+import { tail } from './status/logs.ts';
+import { sanitizePrompt, type Prompt } from '../core/boards/sanitize.ts';
 
 type Loose = Record<string, unknown>;
 /** How a request is answered; `after` runs once the answer has been sent. */

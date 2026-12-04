@@ -13,7 +13,7 @@ Before fixing a bug or a flaky test, follow `docs/workflow/bugs.md`.
 - Examples use the Acme Shop stack. Real stack names, hosts and apps stay out of the repo.
 - Any lint error, test failure or flake you see is yours to fix, in the same PR.
 - Write plain dashes, never em dashes. Commits and PR bodies carry no agent attribution.
-- Write plain words: one idea a sentence, at most 25 words, 20 for an instruction. A unit test (`app/src/plain-words-copy.test.ts`) checks the docs, the skills and the app's own text.
+- Write plain words: one idea a sentence, at most 25 words, 20 for an instruction. A unit test (`app/src/core/text/plain-words-copy.test.ts`) checks the docs, the skills and the app's own text.
 
 ## Agent skills
 
@@ -53,7 +53,7 @@ Every JSON file Koppler keeps says the Koppler version whose format it is writte
 Adding a field that older files can do without needs no migration.
 Any other change to what a file holds comes with a migration, so a file written before keeps working:
 
-- One migration per Koppler version per file, in `app/src/core/migrations/<file>/<version>.ts`, added last to that file's list, with the format's `version` moved to it.
+- One migration per Koppler version per file, in `app/src/core/stack/migrations/<file>/<version>.ts`, added last to that file's list, with the format's `version` moved to it.
 - It takes the raw JSON in the format before and gives it in the new one. It never loses a fact, and when it cannot be sure, it leaves the file as it was.
 - Migrating is internal. Reading a file runs every migration newer than its version (none means older than any), then sets the version and writes the file back. There is no command or button for it.
 - A file from a newer Koppler is refused with "update Koppler".

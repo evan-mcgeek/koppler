@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sampleEvent } from './core/sam-events.ts';
+import { sampleEvent } from './core/launch/sam-events.ts';
 import { takeSecrets } from './safe-env.ts';
-import { samBuild, samEnv } from './sam-cli.ts';
+import { samBuild, samEnv } from './engine/local/sam-cli.ts';
 
 /** The settings the template gives its functions, by name: only these reach the functions. */
 export const declared = (yaml: string): string[] => [

@@ -1,20 +1,20 @@
 // What the page can ask the server to do: one function per address, each given the request's JSON body and answering
 // with a status and, usually, a JSON body.
-import { runs } from '../engine/history.ts';
-import { pin } from '../engine/run-logs.ts';
-import { hotReload } from '../engine/reload.ts';
-import { opens, records } from '../engine/processes.ts';
+import { runs } from '../engine/processes/history.ts';
+import { pin } from '../engine/processes/run-logs.ts';
+import { hotReload } from '../engine/apps/reload.ts';
+import { opens, records } from '../engine/processes/processes.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { changeData, readStack } from '../data.ts';
-import { applyFindings, current as currentFindingsStack, discover } from '../engine/discover.ts';
-import { editDone, fetchPresets } from '../engine/boards.ts';
-import { discardChanges, linkStack, proposeChanges, updateStack } from '../engine/linked.ts';
-import { listenerPid } from '../engine/listen.ts';
-import { setLock } from '../engine/locks.ts';
-import { appendAnswer, clearMessages, readMessages } from '../engine/messages.ts';
-import { appendNote } from '../engine/history.ts';
+import { changeData, readStack } from '../engine/files/data.ts';
+import { applyFindings, current as currentFindingsStack, discover } from '../engine/discover/discover.ts';
+import { editDone, fetchPresets } from '../engine/stack/boards.ts';
+import { discardChanges, linkStack, proposeChanges, updateStack } from '../engine/stack/linked.ts';
+import { listenerPid } from '../engine/agent/listen.ts';
+import { setLock } from '../engine/stack/locks.ts';
+import { appendAnswer, clearMessages, readMessages } from '../engine/agent/messages.ts';
+import { appendNote } from '../engine/processes/history.ts';
 import {
   addApps,
   addOutside,
@@ -27,23 +27,23 @@ import {
   replaceStack,
   saveStack,
   stackSource,
-} from '../engine/stack-file.ts';
-import { shareBoard, shareTarget } from '../engine/share.ts';
-import { boardPage } from '../engine/export.ts';
-import type { FeatureEdit } from '../core/feature.ts';
+} from '../engine/stack/stack-file.ts';
+import { shareBoard, shareTarget } from '../engine/stack/share.ts';
+import { boardPage } from '../engine/stack/export.ts';
+import type { FeatureEdit } from '../core/boards/feature.ts';
 import { newToken, pageToken, writePageUrl } from './token.ts';
-import { migrate, type StoredPreset } from '../core/presets.ts';
-import { createStack, currentStack, forgetStacks, useStack } from '../engine/stacks.ts';
-import { CODE, tempDir } from '../paths.ts';
-import { cableTest } from './cable-test.ts';
-import { addressProblem, keepAddress } from '../engine/local-databases.ts';
-import type { LocalAddress } from '../core/databases.ts';
-import { appendDebugLog, clearDebugLog } from './logs.ts';
-import { sanitizeLayout } from '../core/sanitize.ts';
-import { secretRequest } from './secrets.ts';
-import { drop } from './waiting.ts';
+import { migrate, type StoredPreset } from '../core/boards/presets.ts';
+import { createStack, currentStack, forgetStacks, useStack } from '../engine/stack/stacks.ts';
+import { CODE, tempDir } from '../engine/files/paths.ts';
+import { cableTest } from './panels/cable-test.ts';
+import { addressProblem, keepAddress } from '../engine/local/local-databases.ts';
+import type { LocalAddress } from '../core/stack/databases.ts';
+import { appendDebugLog, clearDebugLog } from './status/logs.ts';
+import { sanitizeLayout } from '../core/boards/sanitize.ts';
+import { secretRequest } from './panels/secrets.ts';
+import { drop } from './status/waiting.ts';
 import { koppler, prompted, reload, type Answer } from './runs.ts';
-import { APP_ID } from '../ids.ts';
+import { APP_ID } from '../core/ids.ts';
 import { showPages } from './pages.ts';
 
 type Loose = Record<string, unknown>;

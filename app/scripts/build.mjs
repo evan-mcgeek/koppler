@@ -77,7 +77,7 @@ await buildPage({
 await buildPage({
   root: path.join(app, 'canvas', 'viewer'),
   configFile: path.join(app, 'canvas', 'vite.config.ts'),
-  resolve: { alias: [{ find: /^\.\/elk\.ts$/, replacement: path.join(app, 'canvas', 'viewer', 'elk.ts') }] },
+  resolve: { alias: [{ find: /^.*\/elk\.ts$/, replacement: path.join(app, 'canvas', 'viewer', 'elk.ts') }] },
   base: './',
   logLevel: 'warn',
   customLogger: logger,

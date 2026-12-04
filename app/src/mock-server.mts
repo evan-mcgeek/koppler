@@ -1,7 +1,7 @@
 // Answers an app's canned responses (its `mock` in stack.json) on its local port, for a card set to Mock.
 // Usage (through `koppler run <app> --mock`): mock-server.mjs <port> <responses json>
 import http from 'node:http';
-import { answerFor, type MockResponse } from './core/mock.ts';
+import { answerFor, type MockResponse } from './core/launch/mock.ts';
 
 const port = Number(process.argv[2]);
 const responses = JSON.parse(process.argv[3] ?? '[]') as MockResponse[];
