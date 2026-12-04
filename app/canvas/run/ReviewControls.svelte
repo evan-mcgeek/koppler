@@ -1,30 +1,33 @@
 <script lang="ts">
   // A card's choices, inside the review: what an app starts with can be changed without leaving it.
   import BranchPicker from './BranchPicker.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { STARTED_BY } from '../board/types.ts';
   import { runs } from './run.svelte.ts';
 
   const { id }: { id: string } = $props();
-  const app = $derived(board.app(id));
-  const data = $derived(board.cards.find(node => node.id === id)?.data);
+  const app = $derived(stack.app(id));
+  const data = $derived(doc.cards.find(node => node.id === id)?.data);
   // The apps it could call, and those that could call it, when it is cabled to none of them.
-  const calls = $derived(board.uncabled(id) ? board.cablesOf(id).can : []);
+  const calls = $derived(doc.uncabled(id) ? doc.cablesOf(id).can : []);
   const callers = $derived(
-    board.uncabled(id)
-      ? board.cards.flatMap(node =>
-          node.id !== id && board.cablesOf(node.id).can.some(one => one.id === id)
-            ? board.apps.filter(one => one.id === node.id)
+    doc.uncabled(id)
+      ? doc.cards.flatMap(node =>
+          node.id !== id && doc.cablesOf(node.id).can.some(one => one.id === id)
+            ? stack.apps.filter(one => one.id === node.id)
             : [],
         )
       : [],
   );
   const wire = (from: string, to: string) => {
-    board.connect(from, to);
+    placement.connect(from, to);
     runs.again();
   };
-  const set = (change: Parameters<typeof board.set>[1]) => {
-    board.set(id, change);
+  const set = (change: Parameters<typeof doc.set>[1]) => {
+    doc.set(id, change);
     runs.again();
   };
 </script>
@@ -84,7 +87,7 @@
         />
       </label>
     {/if}
-    {#if board.switchesOver(id)}
+    {#if reach.switchesOver(id)}
       <label>
         {app.dirty} uncommitted on {app.current}
         <select
@@ -118,7 +121,7 @@
         </span>
       </span>
     {/if}
-    {#if board.tunnelsOf(id).length}
+    {#if reach.tunnelsOf(id).length}
       <label class="check">
         <input
           type="checkbox"

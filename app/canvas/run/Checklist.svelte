@@ -4,7 +4,8 @@
   // "Before this runs on PROD": what the user has to do first, worked out live (sign-ins, hosts entries, credentials,
   // what the stack lacks), in the order it can be done, each with its command.
   import Command from '../page/Command.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { runs } from './run.svelte.ts';
 
@@ -23,22 +24,22 @@
   let steps = $state.raw<Step[] | null>(null);
   let failed = $state('');
   let asked = $state(false);
-  const env = $derived(board.env.toUpperCase());
+  const env = $derived(stack.env.toUpperCase());
 
   export async function open(): Promise<void> {
     steps = null;
     failed = '';
     asked = false;
     dialog?.showModal();
-    const apps = board.cards.map(node => node.id);
-    const noTunnels = board.cards.filter(node => node.data.hideTunnels).map(node => node.id);
-    const said = await post<{ steps?: Step[] }>('needs', { env: board.env, apps, noTunnels });
+    const apps = doc.cards.map(node => node.id);
+    const noTunnels = doc.cards.filter(node => node.data.hideTunnels).map(node => node.id);
+    const said = await post<{ steps?: Step[] }>('needs', { env: stack.env, apps, noTunnels });
     if ('error' in said) failed = said.error;
     else steps = said.steps ?? [];
   }
   const ask = async () => {
     const gaps = (steps ?? []).filter(step => step.gap && !step.done).map(step => step.title);
-    asked = await runs.askFacts(board.env, gaps);
+    asked = await runs.askFacts(stack.env, gaps);
   };
 </script>
 

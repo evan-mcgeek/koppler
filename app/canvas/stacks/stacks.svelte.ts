@@ -1,6 +1,6 @@
 // The stacks this page can switch to, and the shared stack a linked one comes from: switching, updating, and sharing
 // or dropping what this copy learned. Leaving a stack while something runs goes through a Stop and revert first.
-import { board } from '../board/board.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { post } from '../page/data.ts';
 import { live } from '../board/live.svelte.ts';
 import { runs } from '../run/run.svelte.ts';
@@ -9,7 +9,7 @@ import { toasts } from '../page/toast.svelte.ts';
 class Stacks {
   /** The stack in use is shared with a team (in a repo, or linked): only then is a board marked as the team's. */
   get shared(): boolean {
-    return !!live.status?.stacks?.find(one => one.dir === board.dir)?.shared;
+    return !!live.status?.stacks?.find(one => one.dir === stack.dir)?.shared;
   }
   /** The stack being switched to from this page, until the page reloads with it. */
   switching = $state<string | null>(null);
@@ -35,8 +35,8 @@ class Stacks {
     }
     runs.stopReview({
       title: `Switch to ${to.name}`,
-      sub: `${board.stack} still has something running. It is stopped and reverted first, then Koppler switches.`,
-      notices: [{ text: `Your boards and history for ${board.stack} are kept and come back when you switch back.` }],
+      sub: `${stack.name} still has something running. It is stopped and reverted first, then Koppler switches.`,
+      notices: [{ text: `Your boards and history for ${stack.name} are kept and come back when you switch back.` }],
       ok: 'Stop, revert and switch',
       text: `Stop and revert this stack using the koppler:plan skill: stop every process the agent started, and revert every temporary code change. Then switch Koppler to the stack "${to.name}": koppler history done <this run's id>, then koppler use "${to.dir}". Report what was stopped and reverted.`,
       sent: 'Sent. Koppler switches once everything is stopped',
@@ -67,7 +67,7 @@ class Stacks {
     const groups = [{ verb: 'keeps', label: 'Changes', items }];
     runs.review = {
       title: 'Changes not in the shared stack yet',
-      sub: `What Koppler learned here, kept in your copy of ${board.stack}. The shared stack on GitHub stays as it is until a pull request is merged.`,
+      sub: `What Koppler learned here, kept in your copy of ${stack.name}. The shared stack on GitHub stays as it is until a pull request is merged.`,
       notices: [
         ...(linked.pr
           ? [
@@ -99,7 +99,7 @@ class Stacks {
         run: () => {
           runs.review = {
             title: 'Discard your changes',
-            sub: `Your copy of ${board.stack} goes back to the shared stack as last fetched. What Koppler learned here is lost.`,
+            sub: `Your copy of ${stack.name} goes back to the shared stack as last fetched. What Koppler learned here is lost.`,
             notices: [],
             groups,
             ok: 'Discard',
@@ -123,8 +123,8 @@ class Stacks {
     }
     runs.stopReview({
       title: 'Start a new stack',
-      sub: `${board.stack} still has something running. It is stopped and reverted first; then choose Add a stack again.`,
-      notices: [{ text: `Your boards and history for ${board.stack} are kept and come back when you switch back.` }],
+      sub: `${stack.name} still has something running. It is stopped and reverted first; then choose Add a stack again.`,
+      notices: [{ text: `Your boards and history for ${stack.name} are kept and come back when you switch back.` }],
       ok: 'Stop and revert',
       text: 'Stop and revert this stack using the koppler:plan skill: stop every process the agent started, and revert every temporary code change. Then the user can start a new stack. Report what was stopped and reverted.',
       sent: 'Stopping and reverting',

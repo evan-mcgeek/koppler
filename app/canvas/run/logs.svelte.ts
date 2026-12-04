@@ -1,6 +1,8 @@
 // The logs pane: a tab per app whose log is open, the one in front read in full from the server.
 import type { Entry } from '../../src/core/text/shared-log.ts';
-import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
+import { view } from '../board/view.svelte.ts';
 import { live } from '../board/live.svelte.ts';
 
 /** The tab with the log of every app on the board, in one stream. */
@@ -69,7 +71,7 @@ class Logs {
   }
   /** The apps whose lines the log of every app shows: those on the board, but the ones left out of it. */
   allApps(): string[] {
-    return board.nodes.map(node => node.id).filter(id => !board.hiddenLogs[id]);
+    return doc.nodes.map(node => node.id).filter(id => !doc.hiddenLogs[id]);
   }
 
   open(id: string, run?: string): void {
@@ -78,7 +80,7 @@ class Logs {
     this.active = key;
     // The pane takes room from the board, so the card whose log this is comes back into view.
     requestAnimationFrame(() => {
-      board.show(id);
+      view.show(id);
     });
   }
   /** Whether a tab is a past run's log, which no longer grows. */
@@ -93,7 +95,7 @@ class Logs {
     const when = at
       ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       : '';
-    return run ? `${board.nameOf(app)}, run of ${when || run}` : board.nameOf(app);
+    return run ? `${stack.nameOf(app)}, run of ${when || run}` : stack.nameOf(app);
   }
   close(id: string): void {
     this.tabs = this.tabs.filter(one => one !== id);

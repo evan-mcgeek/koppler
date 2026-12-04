@@ -4,7 +4,8 @@
   import type { NodeProps } from '@xyflow/svelte';
   import InfraCard, { type CardAction } from './InfraCard.svelte';
   import { dialogs } from '../page/dialogs.svelte.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { infraCards } from '../board/infra/cards.svelte.ts';
+  import { infraPlan } from '../board/infra/plan.svelte.ts';
   import { type TunnelNode } from '../board/types.ts';
   import { tunnelKind } from '../../src/core/run/ports.ts';
   import { live } from '../board/live.svelte.ts';
@@ -34,7 +35,7 @@
     const rows = [...(list?.querySelectorAll<HTMLLIElement>('li[data-database]') ?? [])];
     const card = list?.closest<HTMLElement>('.infra');
     if (!card || !data.rows.length) return;
-    board.rowY[id] = Object.fromEntries(
+    infraPlan.rowY[id] = Object.fromEntries(
       rows.map((row): [string, number] => [
         row.dataset['database'] ?? '',
         row.offsetTop - card.offsetTop + row.offsetHeight / 2,
@@ -60,7 +61,7 @@
         "Turn it off: the tunnel is not opened, so calls to it fail. Turn Tunnels back on on the app's card to bring it back.",
       icon: X,
       run: () => {
-        board.hideTunnel(id);
+        infraCards.hideTunnel(id);
       },
     },
   ]);

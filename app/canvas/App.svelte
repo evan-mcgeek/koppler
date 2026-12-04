@@ -46,6 +46,10 @@
   import StackPicker from './stacks/StackPicker.svelte';
   import Toast from './page/Toast.svelte';
   import { board } from './board/board.svelte.ts';
+  import { doc } from './board/doc.svelte.ts';
+  import { infraCards } from './board/infra/cards.svelte.ts';
+  import { modes } from './board/mode.svelte.ts';
+  import { stack } from './page/stack.svelte.ts';
   import { undo } from './board/undo.svelte.ts';
   import { openBoard, openFile } from './boards/boards.ts';
   import { dialogs } from './page/dialogs.svelte.ts';
@@ -119,20 +123,20 @@
   });
   // Live shows what runs: once nothing does, the board is back in Plan.
   $effect(() => {
-    if (board.live && !live.running)
+    if (modes.live && !live.running)
       untrack(() => {
         board.goEdit();
       });
   });
   /** A stack on its way in, from here, another tab or the terminal: the board waits until the page reloads with it. */
   const loading = $derived(
-    stacks.switching ?? (live.status?.loading && live.status.loading !== board.dir ? live.status.loading : null),
+    stacks.switching ?? (live.status?.loading && live.status.loading !== stack.dir ? live.status.loading : null),
   );
-  const loadingName = $derived(live.status?.stacks?.find(stack => stack.dir === loading)?.name ?? 'the stack');
+  const loadingName = $derived(live.status?.stacks?.find(listed => listed.dir === loading)?.name ?? 'the listed');
   // The stack in use changed and its data is loaded: this page shows the old one, so it opens again.
   $effect(() => {
     const here = live.status?.stack;
-    if (!here || !board.dir || here === board.dir) return;
+    if (!here || !stack.dir || here === stack.dir) return;
     try {
       // ponytail: at most one reload in ten seconds, so a stack that fails to match cannot loop the page.
       if (Number(sessionStorage.getItem('koppler-stack-reload')) > Date.now() - 10000) return;
@@ -148,12 +152,12 @@
     // `koppler canvas --board "<name>"` opens on that board, once: a reload keeps what is opened next.
     if (hash.startsWith('#board=')) {
       const want = decodeURIComponent(hash.slice(7)).toLowerCase();
-      const asked = [...board.own, ...board.team].find(one => one.name.toLowerCase() === want);
-      if (asked && asked.name !== board.name) openBoard(asked);
+      const asked = [...board.own, ...stack.team].find(one => one.name.toLowerCase() === want);
+      if (asked && asked.name !== doc.name) openBoard(asked);
     }
     // With no stack the page asks for one; with a stack that has no apps yet, for its repos.
-    if (board.setup) dialogs.setup?.open();
-    else if (!board.apps.length || hash === '#pick') void dialogs.repos?.open();
+    if (stack.setup) dialogs.setup?.open();
+    else if (!stack.apps.length || hash === '#pick') void dialogs.repos?.open();
   };
   const opened = load().then(loaded => {
     if (loaded) {
@@ -189,13 +193,13 @@
   // are off their queues, which databases are local, and the environment.
   const needs = $derived(
     JSON.stringify([
-      board.env,
-      board.queues,
-      board.databases,
-      board.hiddenQueues,
-      board.hiddenOutside,
-      board.pinned,
-      board.cards.map(node => [
+      stack.env,
+      doc.queues,
+      doc.databases,
+      doc.hiddenQueues,
+      doc.hiddenOutside,
+      doc.pinned,
+      doc.cards.map(node => [
         node.id,
         node.data.run,
         node.data.hideTunnels,
@@ -205,13 +209,13 @@
     ]),
   );
   $effect(() => {
-    if (needs && board.stack)
+    if (needs && stack.name)
       untrack(() => {
-        board.syncInfra();
+        infraCards.syncInfra();
       });
   });
   $effect(() => {
-    board.settle();
+    infraCards.settle();
   });
   // A board changed from the terminal is changed here too, said, and kept, so this page never saves its older copy
   // over it. In Live it waits for Edit.
@@ -220,7 +224,7 @@
   let opening = false;
   $effect(() => {
     const edits = live.status?.boardEdits ?? [];
-    if (!board.stack || board.live) return;
+    if (!stack.name || modes.live) return;
     untrack(() => {
       for (const one of edits.filter(one => !made[one.id])) {
         if (opening) return;
@@ -228,7 +232,7 @@
         // The terminal wrote the board file itself: what this page saved last is not what the server has now.
         boardChanged();
         // A queue or database a feature step names is said by its name too.
-        const name = (id: string) => (id.includes(':') ? discovered.data(id, false).name : board.nameOf(id));
+        const name = (id: string) => (id.includes(':') ? discovered.data(id, false).name : stack.nameOf(id));
         if (one.delete) {
           board.deleteBoard(one.board);
           toasts.show(`The agent deleted ${one.board}. Recently deleted brings it back.`);
@@ -264,7 +268,7 @@
           );
           // A board made from the terminal is the one the agent wants shown.
           const fresh =
-            one.create && runs.idle && board.name !== one.board && board.own.find(each => each.name === one.board);
+            one.create && runs.idle && doc.name !== one.board && board.own.find(each => each.name === one.board);
           if (fresh) openBoard(fresh);
         }
         void post('board-edit-done', { id: one.id });
@@ -272,7 +276,7 @@
     });
   });
   $effect(() => {
-    if (board.stack) undo.record();
+    if (stack.name) undo.record();
   });
   // `koppler refresh`: the stack and the board read again, in place. The first status only says when it last ran.
   let refreshed: string | null | undefined;
@@ -284,7 +288,7 @@
   });
   // A change only restarts the wait: the board is put together once, when it has been still for a moment.
   $effect(() => {
-    if (!board.changes.length || !board.stack) return;
+    if (!board.changes.length || !stack.name) return;
     untrack(() => {
       board.commit();
       // What the server handed over is what it has.
@@ -303,18 +307,18 @@
     const free =
       !(ev.target as Element).closest('input, select, textarea, [contenteditable]') &&
       !document.querySelector('dialog[open], :popover-open');
-    if (ev.key.toLowerCase() === 'b' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && free && !board.present) {
+    if (ev.key.toLowerCase() === 'b' && !ev.metaKey && !ev.ctrlKey && !ev.altKey && free && !modes.present) {
       ev.preventDefault();
       document.querySelector<HTMLButtonElement>('header button[aria-label^="Board:"]')?.click();
       return;
     }
     // ⌘1 Discover, ⌘2 Run, from anywhere.
-    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === '1' || ev.key === '2') && !board.present) {
+    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === '1' || ev.key === '2') && !modes.present) {
       ev.preventDefault();
       board.toDoor(ev.key === '1' ? 'discover' : 'run');
       return;
     }
-    if (!(ev.metaKey || ev.ctrlKey) || ev.key !== 'Enter' || !board.nodes.length || runs.review) return;
+    if (!(ev.metaKey || ev.ctrlKey) || ev.key !== 'Enter' || !doc.nodes.length || runs.review) return;
     ev.preventDefault();
     runs.start();
   };
@@ -375,7 +379,7 @@
   });
   // What the bar says changes its width too.
   $effect(() => {
-    const said = `${board.stack}${live.status?.running?.join() ?? ''}`;
+    const said = `${stack.name}${live.status?.running?.join() ?? ''}`;
     requestAnimationFrame(() => {
       if (said) fitBar();
     });
@@ -426,7 +430,7 @@
 
 <svelte:document
   onfullscreenchange={() => {
-    if (!document.fullscreenElement && !board.entering) board.present = false;
+    if (!document.fullscreenElement && !modes.entering) modes.present = false;
   }}
 />
 <svelte:window
@@ -440,8 +444,8 @@
   ondrop={dropped}
 />
 
-<header class:protected={board.protected} bind:this={bar} hidden={board.present}>
-  {#if !board.discovering}
+<header class:protected={stack.protected} bind:this={bar} hidden={modes.present}>
+  {#if !modes.discovering}
     <button
       class="side-toggle"
       type="button"
@@ -462,7 +466,7 @@
       opens.help?.();
     }}><Mark size={22} /><span class="word">koppler</span></button
   >
-  {#if board.stack}
+  {#if stack.name}
     <div
       class="door"
       role="radiogroup"
@@ -473,7 +477,7 @@
         ><input
           type="radio"
           name="door"
-          checked={board.discovering}
+          checked={modes.discovering}
           onchange={() => {
             board.toDoor('discover');
           }}
@@ -483,7 +487,7 @@
         ><input
           type="radio"
           name="door"
-          checked={!board.discovering}
+          checked={!modes.discovering}
           onchange={() => {
             board.toDoor('run');
           }}
@@ -493,7 +497,7 @@
     <span class="names"><StackPicker /></span>
     <span class="slash board-slash" aria-hidden="true">/</span>
     <span class="boards"><BoardPicker /></span>
-    {#if !board.discovering}
+    {#if !modes.discovering}
       <div
         class="seg views"
         role="radiogroup"
@@ -504,7 +508,7 @@
           ><input
             type="radio"
             name="view"
-            checked={!board.live}
+            checked={!modes.live}
             onchange={() => {
               board.goEdit();
             }}
@@ -515,7 +519,7 @@
             type="radio"
             name="view"
             disabled={!live.running}
-            checked={board.live}
+            checked={modes.live}
             onchange={() => {
               board.goLive();
             }}
@@ -524,16 +528,16 @@
       </div>
     {/if}
     <div class="seg env" role="radiogroup" aria-label="Environment">
-      {#each board.envs as env (env)}
-        <label class:prod={board.protected}
-          ><input type="radio" name="env" value={env} bind:group={board.env} />{env.toUpperCase()}</label
+      {#each stack.envs as env (env)}
+        <label class:prod={stack.protected}
+          ><input type="radio" name="env" value={env} bind:group={stack.env} />{env.toUpperCase()}</label
         >
       {/each}
     </div>
   {/if}
   <span class="spacer"></span>
-  {#if board.stack}
-    {#if !board.discovering}
+  {#if stack.name}
+    {#if !modes.discovering}
       <span class="chips"><Health /><Agent /></span>
       <BarMenu
         label="Activity"
@@ -560,7 +564,7 @@
         >
       </BarMenu>
     {/if}
-    {#if board.discovering}
+    {#if modes.discovering}
       <Share />
       <button
         class="read-again"
@@ -576,14 +580,14 @@
       label="Settings"
       name="settings"
       title={credentials.missing
-        ? `${String(credentials.missing)} ${credentials.missing === 1 ? 'credential is' : 'credentials are'} missing for the apps on the board (${board.env.toUpperCase()})`
+        ? `${String(credentials.missing)} ${credentials.missing === 1 ? 'credential is' : 'credentials are'} missing for the apps on the board (${stack.env.toUpperCase()})`
         : 'Stack settings, credentials and appearance'}
       chevron={false}
       items={[
         {
           label: 'Stack settings',
           about: 'Its environments, apps, queues, sign-ins and team boards',
-          run: () => void dialogs.settings?.open({ title: `${board.stack} settings`, path: '' }),
+          run: () => void dialogs.settings?.open({ title: `${stack.name} settings`, path: '' }),
         },
         {
           label: 'Credentials',
@@ -601,7 +605,7 @@
         >Settings</span
       >
     </BarMenu>
-    {#if !board.discovering}
+    {#if !modes.discovering}
       <span class="split" inert={!!loading}>
         <button
           class="stop"
@@ -654,20 +658,20 @@
         />
       </span>
       <!-- Live shows what runs, and Discover runs nothing: Run is in Plan. -->
-      {#if !board.live}
+      {#if !modes.live}
         <span class="split" inert={!!loading}>
           <button
             class="run"
             type="button"
-            disabled={!board.nodes.length}
-            title={board.nodes.length
+            disabled={!doc.nodes.length}
+            title={doc.nodes.length
               ? 'Review what will run, then send it (Cmd or Ctrl + Enter)'
               : 'Add an app to the board first'}
             onclick={() => {
               runs.start();
             }}><span class="play" aria-hidden="true"></span>Run</button
           >
-          {#if board.nodes.length}
+          {#if doc.nodes.length}
             <Menu
               label="More ways to run"
               tone="run"
@@ -728,9 +732,9 @@
     </div>
   </form>
 </dialog>
-{#if board.protected}
+{#if stack.protected}
   <div class="banner" role="alert">
-    {board.env.toUpperCase()}: local code runs against real {board.env.toUpperCase()} data and secrets.
+    {stack.env.toUpperCase()}: local code runs against real {stack.env.toUpperCase()} data and secrets.
   </div>
   <div class="frame" aria-hidden="true"></div>
 {/if}
@@ -760,22 +764,22 @@
   <main inert={!!loading}>
     {#await opened then found}
       {#if found}
-        {#if board.present || board.discovering}{:else if side}<Side />{:else}<Rail open={openSide} />{/if}
+        {#if modes.present || modes.discovering}{:else if side}<Side />{:else}<Rail open={openSide} />{/if}
         <div class="stage">
           <div class="work">
             <div class="board">
-              {#if board.discovering}
+              {#if modes.discovering}
                 <SvelteFlowProvider><Discover /></SvelteFlowProvider>
               {:else}
                 <SvelteFlowProvider><Board /></SvelteFlowProvider>
-                {#if !board.present && !board.live}<FlowChip />{/if}
+                {#if !modes.present && !modes.live}<FlowChip />{/if}
               {/if}
               <Toast />
             </div>
-            {#if !board.present && !board.discovering}<CardPanel />{/if}
-            {#if board.fromDiscover && !board.discovering && !board.live}<LeftOut />{/if}
+            {#if !modes.present && !modes.discovering}<CardPanel />{/if}
+            {#if modes.fromDiscover && !modes.discovering && !modes.live}<LeftOut />{/if}
           </div>
-          {#if !board.present}<Logs />{/if}
+          {#if !modes.present}<Logs />{/if}
         </div>
       {:else}
         <div class="empty">
@@ -785,7 +789,7 @@
       {/if}
     {/await}
   </main>
-  {#if !board.present}<Inbox />{/if}
+  {#if !modes.present}<Inbox />{/if}
 </div>
 
 <Tip />

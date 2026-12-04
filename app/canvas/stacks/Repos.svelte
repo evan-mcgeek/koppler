@@ -5,7 +5,7 @@
   // as apps that are not set up yet.
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, of as kindOf } from '../../src/core/kinds/kinds.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post, repos, type Candidate } from '../page/data.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
 
@@ -70,10 +70,10 @@
   }}
 >
   <button class="x" type="button" aria-label="Close" onclick={() => dialog?.close()}><Icon of={X} size={14} /></button>
-  <h2 id="repos-title">{board.apps.length ? 'Add repos to' : 'Add your repos to'} {board.stack}</h2>
+  <h2 id="repos-title">{stack.apps.length ? 'Add repos to' : 'Add your repos to'} {stack.name}</h2>
   <p class="sub">
     {#if found}
-      Tick every repo you might want to run in {board.stack}: this is the full list you will choose from. Which ones run
+      Tick every repo you might want to run in {stack.name}: this is the full list you will choose from. Which ones run
       together is decided later on the board. Koppler found {all.length} on this Mac, under {found.roots.join(', ')}.
     {:else}
       No scan of your repos yet. Run koppler init.

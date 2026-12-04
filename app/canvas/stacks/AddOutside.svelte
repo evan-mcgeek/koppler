@@ -3,7 +3,7 @@
   import X from '@lucide/svelte/icons/x';
   // An outside system: something that never runs here (a SaaS API, a managed service). It joins the stack with the apps
   // that call it and the apps it calls (a webhook), and shows as a dashed card next to them.
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
 
   let dialog = $state<HTMLDialogElement>();
@@ -15,7 +15,7 @@
   let error = $state('');
   let adding = $state(false);
   // Your apps first, then the outside systems: one can call another (a web form sends to the CRM).
-  const apps = $derived([...board.apps.filter(app => !app.outside), ...board.apps.filter(app => app.outside)]);
+  const apps = $derived([...stack.apps.filter(app => !app.outside), ...stack.apps.filter(app => app.outside)]);
   const ids = (on: Record<string, boolean>) => apps.filter(app => on[app.id]).map(app => app.id);
 
   export function open(): void {

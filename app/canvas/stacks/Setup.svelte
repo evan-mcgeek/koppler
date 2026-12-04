@@ -3,7 +3,7 @@
   import X from '@lucide/svelte/icons/x';
   // Setting Koppler up with a stack: one the team shares (found on this machine, or from a link on GitHub), or a new
   // one. One choice at a time.
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
 
   type Pane = 'start' | 'join' | 'new';
@@ -15,7 +15,7 @@
   let name = $state('');
   let typed = $state('');
   let envs = $state<string[]>([]);
-  const stacks = $derived(board.known);
+  const stacks = $derived(stack.known);
 
   export function open(at: Pane = 'start'): void {
     go(at);
@@ -76,11 +76,11 @@
     if (pane !== 'start') {
       ev.preventDefault();
       go('start');
-    } else if (board.setup) ev.preventDefault();
+    } else if (stack.setup) ev.preventDefault();
   }}
 >
   {#if pane === 'start'}
-    {#if !board.setup}<button class="x" type="button" aria-label="Close" onclick={() => dialog?.close()}
+    {#if !stack.setup}<button class="x" type="button" aria-label="Close" onclick={() => dialog?.close()}
         ><Icon of={X} size={14} /></button
       >{/if}
     <h2 id="setup-title">Set up Koppler</h2>
@@ -133,18 +133,21 @@
         ? 'Found on this Mac, or paste a link to one on GitHub. Koppler never changes the original.'
         : 'Paste a link to its stack.json on GitHub. Koppler keeps a copy here and never changes the original.'}
     </p>
-    {#each stacks as stack (stack.dir)}
+    {#each stacks as listed (listed.dir)}
       <div class="stack">
         <span>
-          <strong>{stack.name}</strong>
+          <strong>{listed.name}</strong>
           <span class="about"
-            >{stack.linked ? 'from GitHub' : stack.shared ? 'shared' : 'private'}, {stack.apps}
-            {stack.apps === 1 ? 'app' : 'apps'}, {stack.envs.join(' / ')}</span
+            >{listed.linked ? 'from GitHub' : listed.shared ? 'shared' : 'private'}, {listed.apps}
+            {listed.apps === 1 ? 'app' : 'apps'}, {listed.envs.join(' / ')}</span
           >
-          <small title={stack.path}>{stack.path}</small>
+          <small title={listed.path}>{listed.path}</small>
         </span>
-        <button type="button" disabled={busy} aria-label="Use {stack.name}" onclick={() => void use({ use: stack.dir })}
-          >Use</button
+        <button
+          type="button"
+          disabled={busy}
+          aria-label="Use {listed.name}"
+          onclick={() => void use({ use: listed.dir })}>Use</button
         >
       </div>
     {/each}

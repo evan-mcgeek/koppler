@@ -1,7 +1,9 @@
 // The phases one person folded on a feature board's steps panel, kept in this browser per stack and board.
-import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { reach } from '../board/infra/reach.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 
-const key = () => `koppler-phase-folds:${board.dir || `export:${board.facts?.name ?? ''}`}:${board.name ?? ''}`;
+const key = () => `koppler-phase-folds:${stack.dir || `export:${reach.facts?.name ?? ''}`}:${doc.name ?? ''}`;
 
 class PhaseFolds {
   #by = $state<Record<string, string[]>>({});

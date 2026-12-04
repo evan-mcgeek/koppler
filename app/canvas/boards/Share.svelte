@@ -1,20 +1,21 @@
 <script lang="ts">
   // Share in Discover's bar: a feature board as a view-only page, a snapshot of today, for anyone to open in a browser.
   import { openComments } from '../../src/core/boards/feature.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { savePage } from './boards.ts';
   import { toasts } from '../page/toast.svelte.ts';
 
   const id = $props.id();
   let pop = $state<HTMLDivElement>();
   let button = $state<HTMLButtonElement>();
-  let env = $state(board.env);
+  let env = $state(stack.env);
   /** The threads go on the page only when asked: they are working notes between you and the agent. */
   let talk = $state<'out' | 'in'>('out');
-  const open = $derived(openComments(board.feature));
+  const open = $derived(openComments(doc.feature));
   let busy = $state(false);
   /** When this board was last shared from this Mac, to say so to the sharer. */
-  const key = $derived(`koppler-shared:${board.dir}:${board.name ?? ''}`);
+  const key = $derived(`koppler-shared:${stack.dir}:${doc.name ?? ''}`);
   let shared = $state('');
   const said = (iso: string) =>
     new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -25,9 +26,9 @@
     pop.style.left = `${String(Math.max(8, Math.min(at.right - 360, innerWidth - 368)))}px`;
   };
   const share = async () => {
-    if (!board.name || busy) return;
+    if (!doc.name || busy) return;
     busy = true;
-    const file = await savePage(board.name, env, talk === 'in' && open > 0);
+    const file = await savePage(doc.name, env, talk === 'in' && open > 0);
     busy = false;
     if (!file) return;
     shared = new Date().toISOString();
@@ -45,8 +46,8 @@
   bind:this={button}
   class="share"
   type="button"
-  disabled={!board.feature}
-  title={board.feature ? 'A view-only page of this feature board' : 'Shares are of feature boards: pick one first'}
+  disabled={!doc.feature}
+  title={doc.feature ? 'A view-only page of this feature board' : 'Shares are of feature boards: pick one first'}
   popovertarget={id}>Share</button
 >
 <div
@@ -55,10 +56,10 @@
   class="pop"
   popover
   role="dialog"
-  aria-label="Share {board.name ?? ''}, view only"
+  aria-label="Share {doc.name ?? ''}, view only"
   onbeforetoggle={ev => {
     if (ev.newState !== 'open') return;
-    env = board.env;
+    env = stack.env;
     talk = 'out';
     try {
       shared = localStorage.getItem(key) ?? '';
@@ -70,7 +71,7 @@
     if (ev.newState === 'open') place();
   }}
 >
-  <strong>Share {board.name}, view only</strong>
+  <strong>Share {doc.name}, view only</strong>
   <p>
     Anyone with the page sees the map, the steps, the walk-through and each app's description, on {env.toUpperCase()}.
     No hosts, routes or settings. Nothing they do is saved.
@@ -78,7 +79,7 @@
   <div class="row">
     <span class="label">Environment</span>
     <span class="seg" role="radiogroup" aria-label="Environment of the page">
-      {#each board.envs as one (one)}
+      {#each stack.envs as one (one)}
         <label><input type="radio" name="{id}-env" value={one} bind:group={env} />{one.toUpperCase()}</label>
       {/each}
     </span>

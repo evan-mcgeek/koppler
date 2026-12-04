@@ -5,35 +5,36 @@
   import PanelTop from '@lucide/svelte/icons/panel-top';
   // What is left of the side pane when it is folded: where the board stands, and the way back in.
   import Settings from '../settings/Settings.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { live } from '../board/live.svelte.ts';
 
   const { open }: { open: (at?: 'board') => void } = $props();
   const needs = $derived((live.status?.checks ?? []).some(check => check.state !== 'ok'));
 </script>
 
-<nav aria-label="Side pane, folded" class:protected={board.protected}>
+<nav aria-label="Side pane, folded" class:protected={stack.protected}>
   <button
     type="button"
     title="Board and environment"
-    aria-label="Board and environment: {board.env.toUpperCase()}"
+    aria-label="Board and environment: {stack.env.toUpperCase()}"
     onclick={() => {
       open('board');
     }}
   >
     <Icon of={PanelTop} size={16} />
-    <span class="env">{board.env.toUpperCase()}</span>
+    <span class="env">{stack.env.toUpperCase()}</span>
   </button>
   <button
     type="button"
     title="Apps: on the board, and the rest of the stack"
-    aria-label="Apps: {board.cards.length} of {board.apps.length} on the board"
+    aria-label="Apps: {doc.cards.length} of {stack.apps.length} on the board"
     onclick={() => {
       open();
     }}
   >
     <Icon of={ListChecks} size={16} />
-    <span>{board.cards.length}/{board.apps.length}</span>
+    <span>{doc.cards.length}/{stack.apps.length}</span>
   </button>
   <div class="foot">
     {#if needs}

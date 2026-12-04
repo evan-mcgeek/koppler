@@ -2,7 +2,12 @@
 // the cables there. The geometry is core/cables.
 import type { Point, Side } from '../../src/core/map/arrange.ts';
 import { sidePoint, SIDES, type Box } from '../../src/core/map/cables.ts';
-import { board } from './board.svelte.ts';
+import { doc } from './doc.svelte.ts';
+import { infraCards } from './infra/cards.svelte.ts';
+import { modes } from './mode.svelte.ts';
+import { placement } from './layout/placement.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
+import { view } from './view.svelte.ts';
 import { cable, type End } from './types.ts';
 import { toasts } from '../page/toast.svelte.ts';
 
@@ -30,12 +35,12 @@ class Wiring {
 
   /** Where a cable's end is drawn: its place among the others on that side of the card. */
   endPoint(index: number, end: End): Point | undefined {
-    const one = board.cables[index];
-    const box = one && board.boxes.get(one[end]);
+    const one = doc.cables[index];
+    const box = one && view.boxes.get(one[end]);
     if (!box) return undefined;
     const side = one[`${end}Side`];
     const middle = sidePoint(box, side);
-    const by = board.ends.offset[`${String(index)}|${end}`] ?? 0;
+    const by = infraCards.ends.offset[`${String(index)}|${end}`] ?? 0;
     return SIDES[side][0] === 0 ? { ...middle, x: middle.x + by } : { ...middle, y: middle.y + by };
   }
 
@@ -49,27 +54,27 @@ class Wiring {
    * stays on the pointer: each click on the board adds another, a click on a card finishes it, Escape cancels.
    */
   start(from: string, fromSide: Side): void {
-    const box = board.boxes.get(from);
+    const box = view.boxes.get(from);
     if (!box) return;
     const a = sidePoint(box, fromSide);
     const points: Point[] = [];
-    const flow = (ev: PointerEvent) => board.toFlow({ x: ev.clientX, y: ev.clientY });
+    const flow = (ev: PointerEvent) => view.toFlow({ x: ev.clientX, y: ev.clientY });
     // On a port, the cable goes into that port, its ring reaching past the card's edge too; anywhere else on the card,
     // into the side facing where it comes from.
     const portAt = (box: Box, pointer: Point) =>
       (Object.keys(SIDES) as Side[]).find(
-        side => Math.hypot(sidePoint(box, side).x - pointer.x, sidePoint(box, side).y - pointer.y) <= 16 / board.zoom(),
+        side => Math.hypot(sidePoint(box, side).x - pointer.x, sidePoint(box, side).y - pointer.y) <= 16 / view.zoom(),
       );
     const target = (ev: PointerEvent) => {
       const pointer = flow(ev);
       const id =
         cardAt(ev.clientX, ev.clientY) ??
-        [...board.boxes].find(([key, box]) => key !== from && portAt(box, pointer))?.[0];
-      const at = id && id !== from ? board.boxes.get(id) : undefined;
+        [...view.boxes].find(([key, box]) => key !== from && portAt(box, pointer))?.[0];
+      const at = id && id !== from ? view.boxes.get(id) : undefined;
       if (!id || !at) return undefined;
       return { id, side: portAt(at, pointer) ?? this.nearestSide(at, points.at(-1) ?? a), at };
     };
-    const app = (id: string) => board.app(id);
+    const app = (id: string) => stack.app(id);
     const calls = (caller: string, callee: string) => !!app(caller)?.calls.includes(callee);
     // A cable can land where the caller may call the app, and not against the only direction the code shows.
     const canCall = (to: string) => !app(from)?.outside && !!app(to) && !app(to)?.outside && !!app(to)?.answers;
@@ -106,7 +111,7 @@ class Wiring {
       }
       // Drawn against the only call the repos show between these two: no cable is added; the real one is offered.
       if (wrongWay(onto.id)) {
-        const wired = board.edges.some(edge => edge.id === `${onto.id}>${from}`);
+        const wired = doc.edges.some(edge => edge.id === `${onto.id}>${from}`);
         toasts.show(
           `In the code ${callee} calls ${caller}, not the other way round.${wired ? ' That cable is already on the board.' : ''}`,
           'warning',
@@ -115,14 +120,14 @@ class Wiring {
             : {
                 label: 'Connect that way',
                 run: () => {
-                  board.connect(onto.id, from);
+                  placement.connect(onto.id, from);
                 },
               },
         );
         return;
       }
       const drawn = cable(from, onto.id, { fromSide, toSide: onto.side, ...(points.length && { points }) });
-      board.edges = [...board.edges.filter(edge => edge.id !== drawn.id), drawn];
+      doc.edges = [...doc.edges.filter(edge => edge.id !== drawn.id), drawn];
     };
     const click = (ev: PointerEvent) => {
       if (ev.button !== 0) return;
@@ -158,7 +163,7 @@ class Wiring {
       'pointerup',
       ev => {
         const at = flow(ev);
-        const far = Math.hypot(at.x - a.x, at.y - a.y) > 24 / board.zoom();
+        const far = Math.hypot(at.x - a.x, at.y - a.y) > 24 / view.zoom();
         if (cardAt(ev.clientX, ev.clientY) || target(ev) || !far) {
           finish(ev);
           return;
@@ -177,16 +182,16 @@ class Wiring {
    * starts a new cable from that port, as from a free one.
    */
   grabEnd(ev: PointerEvent, id: string, end: End): void {
-    const pressed = board.edges.find(edge => edge.id === id);
-    if (ev.button !== 0 || !pressed || board.live) return;
+    const pressed = doc.edges.find(edge => edge.id === id);
+    if (ev.button !== 0 || !pressed || modes.live) return;
     ev.preventDefault();
     ev.stopPropagation();
     const card = end === 'from' ? pressed.source : pressed.target;
     const side = pressed.data[`${end}Side`];
     const along = SIDES[side][0] === 0 ? 'x' : 'y';
-    const start = board.toFlow({ x: ev.clientX, y: ev.clientY });
+    const start = view.toFlow({ x: ev.clientX, y: ev.clientY });
     const members = () =>
-      board.edges
+      doc.edges
         .flatMap((edge, index) => {
           const which: End | null =
             edge.source === card && edge.data.fromSide === side
@@ -207,11 +212,11 @@ class Wiring {
       this.grabbed = null;
     };
     const move = (moved: PointerEvent) => {
-      const at = board.toFlow({ x: moved.clientX, y: moved.clientY });
+      const at = view.toFlow({ x: moved.clientX, y: moved.clientY });
       const slid = at[along] - start[along];
       const pulled = along === 'x' ? at.y - start.y : at.x - start.x;
       if (!mode) {
-        if (Math.hypot(slid, pulled) < 6 / board.zoom()) return;
+        if (Math.hypot(slid, pulled) < 6 / view.zoom()) return;
         mode = Math.abs(pulled) > Math.abs(slid) ? 'wire' : 'order';
         if (mode === 'wire') {
           stop();
@@ -228,7 +233,7 @@ class Wiring {
       const order = [...others.slice(0, before), me, ...others.slice(before)];
       if (order.every((one, place) => list[place] === one)) return;
       const slot = new Map(order.map((one, place) => [`${one.edge.id}|${one.end}`, place]));
-      board.edges = board.edges.map(edge => {
+      doc.edges = doc.edges.map(edge => {
         const fromSlot = slot.get(`${edge.id}|from`);
         const toSlot = slot.get(`${edge.id}|to`);
         return fromSlot === undefined && toSlot === undefined

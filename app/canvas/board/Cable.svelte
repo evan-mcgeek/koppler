@@ -1,7 +1,11 @@
 <script lang="ts">
   import { useViewport, type EdgeProps } from '@xyflow/svelte';
   import { cablePath, SIDES, throughPath } from '../../src/core/map/cables.ts';
-  import { board } from './board.svelte.ts';
+  import { doc } from './doc.svelte.ts';
+  import { drag } from './layout/drag.svelte.ts';
+  import { focus } from './focus.svelte.ts';
+  import { modes } from './mode.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { type CableData } from './types.ts';
   import { wiring } from './wiring.svelte.ts';
   import { live } from './live.svelte.ts';
@@ -11,7 +15,7 @@
   // Zoomed out, the mark to unplug a cable keeps its size on screen, so it can still be hit.
   const markScale = $derived(Math.max(1, 1 / viewport.current.zoom));
   const data = $derived(given as CableData | undefined);
-  const index = $derived(board.edges.findIndex(edge => edge.id === id));
+  const index = $derived(doc.edges.findIndex(edge => edge.id === id));
   const a = $derived(wiring.endPoint(index, 'from'));
   const b = $derived(wiring.endPoint(index, 'to'));
   const path = $derived(
@@ -27,10 +31,10 @@
     const [x, y] = SIDES[data.toSide];
     return `translate(${String(b.x + x * 14)} ${String(b.y + y * 14)}) rotate(${String((Math.atan2(-y, -x) * 180) / Math.PI)})`;
   });
-  const name = board.nameOf;
+  const name = stack.nameOf;
   /** The middle of the cable, where the mark to unplug it shows while it is pointed at or picked: measured only then. */
   const middle = $derived.by(() => {
-    if (!path || (board.hovered !== id && !selected) || board.live) return '';
+    if (!path || (focus.hovered !== id && !selected) || modes.live) return '';
     return `${halfway()} scale(${String(markScale)})`;
   });
   const halfway = () => {
@@ -40,19 +44,19 @@
     return `translate(${String(at.x)} ${String(at.y)})`;
   };
   /** While one of its cards is picked, it says what it does. */
-  const verb = $derived(path && board.focus?.ids.length && board.lit(source, target) ? halfway() : '');
+  const verb = $derived(path && focus.focus?.ids.length && focus.lit(source, target) ? halfway() : '');
 </script>
 
 {#if path}
   <!-- One group, so that the title in it is the SVG one: a cable that starts with <title> is taken for HTML. -->
   <g
     class:idle={!live.up(source) || !live.up(target)}
-    class:dimmed={board.dimmedLink(source, target)}
-    class:lit={board.lit(source, target)}
-    class:snapped={board.snapped.includes(id)}
+    class:dimmed={focus.dimmedLink(source, target)}
+    class:lit={focus.lit(source, target)}
+    class:snapped={drag.snapped.includes(id)}
     role="presentation"
-    onpointerenter={() => (board.hovered = id)}
-    onpointerleave={() => (board.hovered = null)}
+    onpointerenter={() => (focus.hovered = id)}
+    onpointerleave={() => (focus.hovered = null)}
   >
     <title>{name(source)} calls local {name(target)}. Click to pick it; the × in its middle unplugs it.</title>
     <!-- As wide on screen at every zoom: a cable far away is as easy to point at. -->
@@ -75,10 +79,10 @@
         aria-label="Unplug {name(source)} from {name(target)}"
         onclick={ev => {
           ev.stopPropagation();
-          board.cut(source, target);
+          doc.cut(source, target);
         }}
         onkeydown={ev => {
-          if (ev.key === 'Enter' || ev.key === ' ') board.cut(source, target);
+          if (ev.key === 'Enter' || ev.key === ' ') doc.cut(source, target);
         }}
       >
         <circle r="8" />

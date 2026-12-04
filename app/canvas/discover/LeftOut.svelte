@@ -3,16 +3,19 @@
   // not cloned here can be cloned; a queue, database, resource or outside system never runs here.
   import X from '@lucide/svelte/icons/x';
   import { board } from '../board/board.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { discovered } from './discover.svelte.ts';
   import { toasts } from '../page/toast.svelte.ts';
 
-  const from = $derived(board.fromDiscover);
-  const env = $derived(board.env.toUpperCase());
-  const apps = $derived((from?.leftOut ?? []).filter(card => !card.includes(':') && !board.facts?.apps[card]?.outside));
+  const from = $derived(modes.fromDiscover);
+  const env = $derived(stack.env.toUpperCase());
+  const apps = $derived((from?.leftOut ?? []).filter(card => !card.includes(':') && !reach.facts?.apps[card]?.outside));
   const never = $derived((from?.leftOut ?? []).filter(card => !apps.includes(card)));
   const info = (card: string) => discovered.data(card, false);
   const clone = async (card: string) => {
-    const slug = board.facts?.apps[card]?.slug;
+    const slug = reach.facts?.apps[card]?.slug;
     if (!slug) return;
     await navigator.clipboard.writeText(`git clone git@github.com:${slug}.git`).catch(() => undefined);
     toasts.show(`Clone command for ${info(card).name} copied.`);
@@ -23,7 +26,7 @@
   <aside class="left-out" aria-labelledby="left-out-title">
     <header>
       <h2 id="left-out-title">Left out</h2>
-      <button class="close" type="button" aria-label="Close" onclick={() => (board.fromDiscover = null)}
+      <button class="close" type="button" aria-label="Close" onclick={() => (modes.fromDiscover = null)}
         ><X size={16} /></button
       >
     </header>
@@ -48,7 +51,7 @@
         <div class="item">
           <span class="row"><span class="name">{info(card).name}</span><span class="tag">{info(card).tag}</span></span>
           <span class="row"
-            ><span class="where">On GitHub · {board.facts?.apps[card]?.slug ?? card}</span>
+            ><span class="where">On GitHub · {reach.facts?.apps[card]?.slug ?? card}</span>
             <button class="clone" type="button" onclick={() => void clone(card)}>Clone it</button></span
           >
         </div>

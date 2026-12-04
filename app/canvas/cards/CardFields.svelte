@@ -4,7 +4,11 @@
   import CardNote from './CardNote.svelte';
   import Fold from './Fold.svelte';
   import { folds as kept } from './folds.svelte.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { infraPlan } from '../board/infra/plan.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { STARTED_BY } from '../board/types.ts';
 
   /** `folds`: on the card, each section folds to a line; in the side panel, all are open. */
@@ -13,8 +17,8 @@
     ['set-aside', 'Set aside', 'Kept aside while it runs the other branch, back on Stop'],
     ['take-along', 'Take along', 'Carried to the other branch, and back on Stop'],
   ] as const;
-  const data = $derived(board.nodes.find(node => node.id === id)?.data);
-  const app = $derived(board.app(id));
+  const data = $derived(doc.nodes.find(node => node.id === id)?.data);
+  const app = $derived(stack.app(id));
   const current = $derived(app?.current || 'current branch');
   const uncommitted = $derived(`${String(app?.dirty ?? 0)} uncommitted ${app?.dirty === 1 ? 'change' : 'changes'}`);
   const starters = $derived(
@@ -23,15 +27,15 @@
   const starts = $derived(starters.length > 1);
   /** A mock answers in the app's place: no branch, libraries, calls or note of its own. */
   const mock = $derived(data?.run === 'mock');
-  const tunnels = $derived(board.tunnelsOf(id));
-  const queues = $derived(board.queuesOf(id));
-  const hiddenQueues = $derived(queues.filter(queue => board.hiddenQueues[queue]));
+  const tunnels = $derived(reach.tunnelsOf(id));
+  const queues = $derived(reach.queuesOf(id));
+  const hiddenQueues = $derived(queues.filter(queue => doc.hiddenQueues[queue]));
   const noQueues = $derived(queues.length > 0 && !data?.showQueues);
-  const databases = $derived(board.databasesOf(id));
+  const databases = $derived(reach.databasesOf(id));
   let showing = $state<string | null>(null);
-  const local = $derived(board.localLibraries(id));
+  const local = $derived(reach.localLibraries(id));
   const useLocal = (name: string, on: boolean) => {
-    board.set(id, { libraries: on ? [...local, name] : local.filter(one => one !== name) });
+    doc.set(id, { libraries: on ? [...local, name] : local.filter(one => one !== name) });
   };
   const mobile = $derived(!!app?.platforms.length && data?.run === 'cli');
   const plural = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
@@ -49,8 +53,8 @@
       .join(' · '),
   );
   const databasesSaid = $derived.by(() => {
-    const locals = databases.filter(database => board.databases[database]).length;
-    const shown = databases.filter(database => !board.databases[database] && board.tunnelShown(id, database)).length;
+    const locals = databases.filter(database => doc.databases[database]).length;
+    const shown = databases.filter(database => !doc.databases[database] && infraPlan.tunnelShown(id, database)).length;
     return [
       plural(databases.length, 'database'),
       shown > 0 && `${plural(shown, 'tunnel')} shown`,
@@ -62,12 +66,12 @@
   /** The note's first sentence. */
   const noteSaid = $derived((data?.note ?? '').trim().split(/(?<=[.!?])\s/)[0] ?? '');
   /** Worked out when the menu is opened. */
-  let cables = $state<ReturnType<typeof board.cablesOf>>({ can: [], wired: [] });
+  let cables = $state<ReturnType<typeof doc.cablesOf>>({ can: [], wired: [] });
   const wire = (ev: Event) => {
     const menu = ev.currentTarget as HTMLSelectElement;
     const [what, to] = [menu.value[0], menu.value.slice(1)];
-    if (what === '+') board.connect(id, to);
-    else if (what === '-') board.cut(id, to);
+    if (what === '+') placement.connect(id, to);
+    else if (what === '-') doc.cut(id, to);
     menu.value = '';
   };
   const fieldAt = (ev: Event) =>
@@ -118,13 +122,13 @@
           value={data.branch}
           current={app?.current ?? ''}
           branches={app?.branches ?? []}
-          title={app?.dirty && !board.switchesOver(id) ? `Runs with your ${uncommitted}` : undefined}
+          title={app?.dirty && !reach.switchesOver(id) ? `Runs with your ${uncommitted}` : undefined}
           onpick={(branch: string) => {
-            board.set(id, { branch });
+            doc.set(id, { branch });
           }}
         />
       </label>{/if}
-    {#if board.switchesOver(id)}
+    {#if reach.switchesOver(id)}
       <div
         class="field"
         role="radiogroup"
@@ -141,7 +145,7 @@
                 {value}
                 checked={(data.changes ?? 'set-aside') === value}
                 onchange={() => {
-                  board.set(id, { changes: value });
+                  doc.set(id, { changes: value });
                 }}
               />{label}
             </label>
@@ -172,7 +176,7 @@
                     {value}
                     checked={data.run === value}
                     onchange={() => {
-                      board.set(id, { run: value });
+                      doc.set(id, { run: value });
                     }}
                   />{STARTED_BY[value]}
                 </label>
@@ -188,7 +192,7 @@
                 class="mono"
                 value={data.platform}
                 onchange={ev => {
-                  board.set(id, { platform: ev.currentTarget.value });
+                  doc.set(id, { platform: ev.currentTarget.value });
                 }}
               >
                 {#each app?.platforms ?? [] as [value, label] (value)}<option {value}>{label}</option>{/each}
@@ -211,7 +215,7 @@
                 aria-label="Open {data.name}'s tunnels"
                 checked={!data.hideTunnels}
                 onchange={ev => {
-                  board.set(id, { hideTunnels: !ev.currentTarget.checked });
+                  doc.set(id, { hideTunnels: !ev.currentTarget.checked });
                 }}
               /><span class="track" aria-hidden="true"></span>{data.hideTunnels ? 'Off' : 'On'}
             </label>
@@ -232,7 +236,7 @@
                 aria-label="Show {data.name}'s queues"
                 checked={!noQueues}
                 onchange={ev => {
-                  board.set(id, { showQueues: ev.currentTarget.checked });
+                  doc.set(id, { showQueues: ev.currentTarget.checked });
                 }}
               /><span class="track" aria-hidden="true"></span>{noQueues ? 'Off' : 'On'}
             </label>
@@ -241,7 +245,7 @@
                 class="link"
                 type="button"
                 onclick={() => {
-                  board.showQueues(queues, true);
+                  infraPlan.showQueues(queues, true);
                 }}>Show {hiddenQueues.length} hidden</button
               >
             {/if}
@@ -257,10 +261,10 @@
     <div class="field databases">
       {#if !folds}{databases.length > 1 ? 'Databases' : 'Database'}{/if}
       {#each databases as database (database)}
-        {@const isLocal = !!board.databases[database]}
-        {@const change = isLocal ? board.useOf(id, database)?.change : undefined}
+        {@const isLocal = !!doc.databases[database]}
+        {@const change = isLocal ? reach.useOf(id, database)?.change : undefined}
         <span class="database">
-          <span class="db-name">{board.databaseName(database)}{isLocal ? ' · Local' : ''}</span>
+          <span class="db-name">{reach.databaseName(database)}{isLocal ? ' · Local' : ''}</span>
           {#if change}
             <button
               class="link"
@@ -277,10 +281,10 @@
               <input
                 type="checkbox"
                 role="switch"
-                aria-label="Show the tunnel to {board.databaseName(database)}"
-                checked={board.tunnelShown(id, database)}
+                aria-label="Show the tunnel to {reach.databaseName(database)}"
+                checked={infraPlan.tunnelShown(id, database)}
                 onchange={ev => {
-                  board.showTunnel(id, database, ev.currentTarget.checked);
+                  infraPlan.showTunnel(id, database, ev.currentTarget.checked);
                 }}
               /><span class="track" aria-hidden="true"></span>Show tunnel
             </label>
@@ -332,8 +336,8 @@
         <span class="combo">
           <select
             aria-label="Add or remove a cable from {data.name}"
-            onfocus={() => (cables = board.cablesOf(id))}
-            onpointerdown={() => (cables = board.cablesOf(id))}
+            onfocus={() => (cables = doc.cablesOf(id))}
+            onpointerdown={() => (cables = doc.cablesOf(id))}
             onchange={wire}
           >
             <option value="">Add or remove…</option>
@@ -362,7 +366,7 @@
       value={data.note}
       placeholder="e.g. run with the new pricing flag on"
       onchange={(note: string) => {
-        board.set(id, { note });
+        doc.set(id, { note });
       }}
     />
   {/if}

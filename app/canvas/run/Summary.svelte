@@ -6,6 +6,12 @@
   // for this board.
   import { describePlan } from '../../src/core/run/ports.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { infraPlan } from '../board/infra/plan.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
 
   interface Note {
     key: string;
@@ -15,30 +21,30 @@
     /** An app kept hidden on the board that the stack has no more. */
     gone?: string;
   }
-  const name = board.nameOf;
+  const name = stack.nameOf;
   const ports = $derived(
-    describePlan(board.plan, name)
+    describePlan(infraPlan.plan, name)
       .filter(line => !line.includes(' share one '))
       .map((text): Note => ({ key: `ports:${text}`, text })),
   );
   const unwired = $derived(
-    board.cards.flatMap(({ id }) =>
-      board
+    doc.cards.flatMap(({ id }) =>
+      reach
         .deployedCalls(id)
-        .filter(to => board.cards.some(node => node.id === to.id))
+        .filter(to => doc.cards.some(node => node.id === to.id))
         .map((to): Note => ({
           key: `unwired:${id}>${to.id}`,
-          text: `${to.name} is on your board, but ${name(id)} still calls the ${board.env.toUpperCase()} one.`,
+          text: `${to.name} is on your board, but ${name(id)} still calls the ${stack.env.toUpperCase()} one.`,
           cable: { from: id, to: to.id },
         })),
     ),
   );
   const tooNew = $derived<Note[]>(
-    board.formatError ? [{ key: `format:${board.formatError}`, text: `${board.formatError}.` }] : [],
+    stack.formatError ? [{ key: `format:${stack.formatError}`, text: `${stack.formatError}.` }] : [],
   );
   const gone = $derived(
     board.hidden
-      .filter(id => !board.app(id))
+      .filter(id => !stack.app(id))
       .map((id): Note => ({
         key: `gone:${id}`,
         text: `${id} is kept on this board, but this stack has no such app.`,
@@ -50,7 +56,7 @@
   );
 </script>
 
-{#if notes.length && !board.live}
+{#if notes.length && !modes.live}
   <div class="notes" role="group" aria-label="About this board">
     {#each notes as note (note.key)}
       {@const cable = note.cable}
@@ -70,7 +76,7 @@
             class="do"
             type="button"
             onclick={() => {
-              board.connect(cable.from, cable.to);
+              placement.connect(cable.from, cable.to);
             }}>Connect</button
           >
         {:else if app}

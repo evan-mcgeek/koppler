@@ -1,6 +1,6 @@
 <script lang="ts">
   // The board's one light in the top bar, and the Flow check it opens: every connection tested, failures in full.
-  import { board } from '../board/board.svelte.ts';
+  import { view } from '../board/view.svelte.ts';
   import { health, type FlowJob, type Kind } from './health.svelte.ts';
   import { live } from '../board/live.svelte.ts';
 
@@ -40,7 +40,7 @@
   };
   const show = (job: FlowJob) => {
     pop?.hidePopover();
-    board.show(job.id);
+    view.show(job.id);
   };
   const place = () => {
     const at = opener?.getBoundingClientRect();

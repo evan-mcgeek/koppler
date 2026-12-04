@@ -18,6 +18,10 @@
   import Summary from '../run/Summary.svelte';
   import Settings from '../settings/Settings.svelte';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
+  import { view } from '../board/view.svelte.ts';
   import { type StackApp } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
@@ -36,7 +40,7 @@
   let sort = $state(remembered());
   let search = $state('');
   let copied = $state('');
-  const onBoard = $derived(board.cards.map(node => node.id));
+  const onBoard = $derived(doc.cards.map(node => node.id));
   /** An app matches by any part of its name, or by the start of its kind: "pay", ".net", "lam". */
   const matches = (app: StackApp) => {
     const asked = search.trim().toLowerCase();
@@ -44,17 +48,17 @@
     return !asked || app.name.toLowerCase().includes(asked) || kind(app.kindLabel).startsWith(kind(asked));
   };
   /** The apps on the board first, then the rest; each part by name, or in the order it was added. */
-  const place = (app: StackApp) => (onBoard.includes(app.id) ? onBoard.indexOf(app.id) : board.apps.indexOf(app));
+  const place = (app: StackApp) => (onBoard.includes(app.id) ? onBoard.indexOf(app.id) : stack.apps.indexOf(app));
   const order = (a: StackApp, b: StackApp) => (sort === 'name' ? a.name.localeCompare(b.name) : place(a) - place(b));
   /** The matches in the order picked, the board's own not put first: an area group lists them in that order. */
-  const sorted = $derived(board.apps.filter(app => !app.schedule && matches(app) && !onlyJobs).sort(order));
+  const sorted = $derived(stack.apps.filter(app => !app.schedule && matches(app) && !onlyJobs).sort(order));
   /** "job" lists only the scheduled jobs. */
   const onlyJobs = $derived(/^jobs?$/i.test(search.trim()));
   /** The scheduled jobs, at the foot in a group of their own: they never run here, so they are not counted. */
   const jobs = $derived(
-    board.apps.filter(app => app.schedule && (onlyJobs || matches(app))).sort((a, b) => a.name.localeCompare(b.name)),
+    stack.apps.filter(app => app.schedule && (onlyJobs || matches(app))).sort((a, b) => a.name.localeCompare(b.name)),
   );
-  const services = $derived(board.apps.filter(app => !app.schedule).length);
+  const services = $derived(stack.apps.filter(app => !app.schedule).length);
   let jobsOpen = $state(false);
   /** A search that finds a job opens the group. */
   const jobsShown = $derived(jobsOpen || (!!search.trim() && jobs.length > 0));
@@ -67,13 +71,13 @@
     const off = (app: StackApp) => (onBoard.includes(app.id) ? 0 : 1);
     return [...sorted].sort((a, b) => off(a) - off(b) || order(a, b));
   });
-  const hasAreas = $derived(Object.keys(board.areas).length > 0);
+  const hasAreas = $derived(Object.keys(stack.areas).length > 0);
   const joined = (names: string[]) =>
     names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}` : (names[0] ?? '');
   /** With a choice of areas: the apps under the chosen areas, the board's own outside them first. */
   const areaGroups = $derived(
     appGroups(
-      { areas: board.areas, apps: Object.fromEntries(board.apps.map(app => [app.id, { areas: app.areas }])) },
+      { areas: stack.areas, apps: Object.fromEntries(stack.apps.map(app => [app.id, { areas: app.areas }])) },
       sorted.map(app => app.id),
       onBoard,
       areaChoice.ids,
@@ -86,18 +90,18 @@
   ]);
   /** A click on a name: its card shown, an outside system seen in Discover, a clone command copied, or the app added. */
   const pick = (app: StackApp, on: boolean) => {
-    if (on) board.show(app.id);
+    if (on) view.show(app.id);
     else if (app.outside) {
       board.openFlow(null);
       discovered.picked = [app.id];
       discovered.last = app.id;
     } else if (!app.cloned) void copyClone(app);
-    else board.add(app.id);
+    else placement.add(app.id);
   };
   /** Added or taken off, the row moves to the other list: the keyboard stays on it. */
   const move = async (id: string, on: boolean) => {
-    if (on) board.remove(id);
-    else board.add(id);
+    if (on) doc.remove(id);
+    else placement.add(id);
     await tick();
     document.querySelector<HTMLElement>(`aside .app[data-id="${id}"] .main`)?.focus();
   };
@@ -204,8 +208,8 @@
       // Not remembered where the browser keeps nothing.
     }
   };
-  const roots = $derived(board.roots.map(root => root.replace(/^\/Users\/[^/]+/, '~')).join(', '));
-  const notCloned = $derived(board.apps.filter(app => !app.cloned && !app.outside));
+  const roots = $derived(stack.roots.map(root => root.replace(/^\/Users\/[^/]+/, '~')).join(', '));
+  const notCloned = $derived(stack.apps.filter(app => !app.cloned && !app.outside));
   const missing = $derived(
     notCloned.length > 3
       ? `${notCloned
@@ -346,7 +350,7 @@
 {/snippet}
 
 <svelte:window bind:innerWidth={inner} />
-<aside id="side-apps" aria-label="Apps" class:protected={board.protected} style:width="{width}px">
+<aside id="side-apps" aria-label="Apps" class:protected={stack.protected} style:width="{width}px">
   <section aria-labelledby="apps-title">
     <h2 id="apps-title">
       Apps
@@ -374,7 +378,7 @@
         <h3 class="group">{group.title}</h3>
         <div class="apps" role="list" aria-label={group.title}>
           {#each group.apps as one (one.id)}
-            {@const app = board.apps.find(each => each.id === one.id)}
+            {@const app = stack.apps.find(each => each.id === one.id)}
             {#if app}{@render appRow(app, one)}{/if}
           {/each}
         </div>
@@ -382,7 +386,7 @@
       {#if areaGroups.hidden}
         {#if search.trim()}
           <p class="searched">
-            Searched within {joined(areaChoice.ids.map(id => board.areas[id]?.name ?? id))} and apps with no area.
+            Searched within {joined(areaChoice.ids.map(id => stack.areas[id]?.name ?? id))} and apps with no area.
           </p>
         {/if}
         <p class="hidden-line">
@@ -410,7 +414,7 @@
       {/each}
     {/if}
     {#if !listed && !(onlyJobs && jobs.length)}
-      <p class="empty">{board.apps.length ? 'No app matches.' : 'No apps in this stack yet.'}</p>
+      <p class="empty">{stack.apps.length ? 'No app matches.' : 'No apps in this stack yet.'}</p>
     {/if}
     {#if jobs.length}
       <button class="group jobs-head" type="button" aria-expanded={jobsShown} onclick={() => (jobsOpen = !jobsShown)}
@@ -425,8 +429,8 @@
               <span class="main" title="{app.name}: a scheduled job, always the deployed one. It never runs here.">
                 <span class="name">{app.name}</span>
                 <span class="when"
-                  ><Icon of={Clock} size={12} />{scheduleWords(app.schedule?.[board.env] ?? '') ||
-                    `no schedule on ${board.env.toUpperCase()}`}</span
+                  ><Icon of={Clock} size={12} />{scheduleWords(app.schedule?.[stack.env] ?? '') ||
+                    `no schedule on ${stack.env.toUpperCase()}`}</span
                 >
               </span>
               <span class="light"></span>

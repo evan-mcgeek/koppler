@@ -1,6 +1,6 @@
 <script lang="ts">
   // The stack in use, next to the name: a menu of every stack on this machine, to switch to another.
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
   import { live } from '../board/live.svelte.ts';
   import { stacks as switcher } from './stacks.svelte.ts';
@@ -28,7 +28,7 @@
           },
         ]
       : []),
-    ...(board.apps.length
+    ...(stack.apps.length
       ? [{ icon: '⌕', label: 'Look through the repos again', count: 0, run: () => void dialogs.findings?.open() }]
       : []),
     {
@@ -66,10 +66,10 @@
   type="button"
   aria-haspopup="menu"
   aria-expanded={open}
-  title="{board.stack}: switch to another stack"
+  title="{stack.name}: switch to another stack"
   popovertarget={id}
 >
-  <span class="name">{board.stack}</span>
+  <span class="name">{stack.name}</span>
 </button>
 <div
   bind:this={list}
@@ -86,24 +86,24 @@
   }}
 >
   {#if switcher.waitingStop}<p class="wait">{switcher.waitingStop}</p>{/if}
-  {#each stacks as stack (stack.dir)}
-    {@const current = stack.dir === board.dir}
-    {@const apps = current ? board.apps.length : stack.apps}
+  {#each stacks as listed (listed.dir)}
+    {@const current = listed.dir === stack.dir}
+    {@const apps = current ? stack.apps.length : listed.apps}
     <button
       type="button"
       role="menuitemradio"
       aria-checked={current}
       disabled={current || !!switcher.waitingStop}
-      title={stack.path}
+      title={listed.path}
       onclick={() => {
         list?.hidePopover();
-        switcher.useStack(stack);
+        switcher.useStack(listed);
       }}
     >
       <span class="check" aria-hidden="true"></span>
-      <span class="name">{stack.name}</span>
+      <span class="name">{listed.name}</span>
       <span class="meta"
-        >{stack.linked ? 'from GitHub' : stack.shared ? 'shared' : 'private'}, {apps}
+        >{listed.linked ? 'from GitHub' : listed.shared ? 'shared' : 'private'}, {apps}
         {apps === 1 ? 'app' : 'apps'}</span
       >
     </button>

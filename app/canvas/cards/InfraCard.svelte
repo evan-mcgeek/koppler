@@ -14,7 +14,9 @@
   import CardNote from './CardNote.svelte';
   import Cog from '../page/Cog.svelte';
   import Icon from '../page/Icon.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { focus } from '../board/focus.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
 
   const {
     id,
@@ -61,11 +63,11 @@
     variant?: string;
     children?: Snippet;
   } = $props();
-  const note = $derived(board.cardNotes[id] ?? '');
+  const note = $derived(doc.cardNotes[id] ?? '');
   let noting = $state(false);
 </script>
 
-<div class="infra {kind} {variant}" class:selected class:dimmed={board.dimmed(id)} {title}>
+<div class="infra {kind} {variant}" class:selected class:dimmed={focus.dimmed(id)} {title}>
   {@render band?.()}
   <span class="head">
     {#if hasDot}<span class="lit"
@@ -98,17 +100,17 @@
   {#if note || noting}<div class="noted">
       <CardNote
         card
-        reading={board.live}
+        reading={modes.live}
         editing={noting}
         onediting={(open: boolean) => (noting = open)}
         value={note}
         placeholder="e.g. purge it before the run"
         onchange={(text: string) => {
-          board.noteCard(id, text);
+          doc.noteCard(id, text);
         }}
       />
     </div>{/if}
-  {#if foot || status || (!board.live && !note)}
+  {#if foot || status || (!modes.live && !note)}
     <div class="foot" class:stack={!!foot} class:bare={!foot && !status}>
       {#if foot}{@render foot()}
       {:else if status}<span>{status}</span>
@@ -122,7 +124,7 @@
             }}>{act.word}</button
           >{/if}
       {/if}
-      {#if !board.live && !note && !noting}<button
+      {#if !modes.live && !note && !noting}<button
           class="link add-note nodrag"
           type="button"
           onclick={() => (noting = true)}>Add note</button

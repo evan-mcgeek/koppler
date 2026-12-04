@@ -5,12 +5,14 @@
   import { useViewport } from '@xyflow/svelte';
   import InfraCard from './InfraCard.svelte';
   import type { NodeProps } from '@xyflow/svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { infraCards } from '../board/infra/cards.svelte.ts';
+  import { infraPlan } from '../board/infra/plan.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { FAR_ZOOM, type QueueNode } from '../board/types.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
 
   const { id, data, selected }: NodeProps<QueueNode> = $props();
-  const env = $derived(board.env.toUpperCase());
+  const env = $derived(stack.env.toUpperCase());
   const viewport = useViewport();
   // Zoomed out the card is read for its place in the flow; the warning waits for a closer look.
   const far = $derived(viewport.current.zoom < FAR_ZOOM);
@@ -36,7 +38,7 @@
       title: "Hide this queue: its apps use the deployed one. Bring it back from Queues on an app's card.",
       icon: X,
       run: () => {
-        board.showQueues([data.queue], false);
+        infraPlan.showQueues([data.queue], false);
       },
     },
   ]}
@@ -57,7 +59,7 @@
         name="queue-{data.queue}"
         checked={!data.local}
         onchange={() => {
-          board.setQueue(data.queue, false);
+          infraCards.setQueue(data.queue, false);
         }}
       />Deployed
     </label>
@@ -67,7 +69,7 @@
         name="queue-{data.queue}"
         checked={data.local}
         onchange={() => {
-          board.setQueue(data.queue, true);
+          infraCards.setQueue(data.queue, true);
         }}
       />Local
     </label>

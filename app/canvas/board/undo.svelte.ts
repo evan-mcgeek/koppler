@@ -1,5 +1,7 @@
 // The undo history of the board in Edit: each step is the board as text; changes close together are one step.
 import { board } from './board.svelte.ts';
+import { doc } from './doc.svelte.ts';
+import { modes } from './mode.svelte.ts';
 
 class Undo {
   /** Whether there is a step to go back to, or forward to again. */
@@ -12,8 +14,8 @@ class Undo {
 
   /** Notes a change to the board. Changes less than 0.7 seconds apart, a drag for one, are one step to undo. */
   record(): void {
-    if (board.live) return;
-    const now = board.content();
+    if (modes.live) return;
+    const now = doc.content();
     if (now === this.#now) return;
     if (this.#now && Date.now() - this.#at > 700) this.#past.push(this.#now);
     if (this.#now) this.#future = [];
@@ -25,7 +27,7 @@ class Undo {
 
   /** Takes the board as it is now as the current step, without a step to undo. */
   adopt(): void {
-    if (!board.live) this.#now = board.content();
+    if (!modes.live) this.#now = doc.content();
   }
 
   #step(from: string[], to: string[]): void {

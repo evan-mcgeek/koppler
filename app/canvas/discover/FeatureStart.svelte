@@ -1,16 +1,18 @@
 <script lang="ts">
   // A new feature board: the request goes to the agent, which proposes its steps; or it starts from one app.
   import Sparkle from '@lucide/svelte/icons/sparkle';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { discovered } from './discover.svelte.ts';
 
-  let request = $state(board.feature?.request ?? '');
+  let request = $state(doc.feature?.request ?? '');
   let all = $state(false);
-  const sent = $derived(!!board.feature?.request);
+  const sent = $derived(!!doc.feature?.request);
   const apps = $derived(
-    Object.entries(board.facts?.apps ?? {})
+    Object.entries(reach.facts?.apps ?? {})
       .filter(([, app]) => !app.outside)
-      .map(([id, app]) => ({ id, name: app.name, cloned: !!board.app(id)?.cloned }))
+      .map(([id, app]) => ({ id, name: app.name, cloned: !!stack.app(id)?.cloned }))
       .sort((a, b) => Number(b.cloned) - Number(a.cloned) || a.name.localeCompare(b.name)),
   );
   const shown = $derived(all ? apps : apps.slice(0, 3));

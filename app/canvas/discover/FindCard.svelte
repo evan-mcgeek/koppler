@@ -2,7 +2,7 @@
   // Find a card by name among everything the stack knows; one not on the map yet is brought onto it, and one the chosen
   // areas hide brings its areas into the choice first.
   import type { Card } from '../../src/core/map/discover.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
   import { discovered } from './discover.svelte.ts';
   import { areaNames, chosen } from '../board/areas.svelte.ts';
 
@@ -18,7 +18,7 @@
     dialog.showModal();
   });
   const all = $derived.by((): Card[] => {
-    const facts = board.facts;
+    const facts = reach.facts;
     if (!facts) return [];
     return [
       ...Object.keys(facts.apps),
@@ -56,7 +56,7 @@
   const pick = (card: Card | undefined) => {
     if (!card) return;
     shut();
-    if (discovered.hiding.apps.includes(card)) chosen.set([...chosen.ids, ...(board.facts?.apps[card]?.areas ?? [])]);
+    if (discovered.hiding.apps.includes(card)) chosen.set([...chosen.ids, ...(reach.facts?.apps[card]?.areas ?? [])]);
     onpick(card);
   };
 </script>
