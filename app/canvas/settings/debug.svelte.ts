@@ -1,6 +1,9 @@
 // The debug log: when on, every click, choice, shortcut, message and page error is kept with a short summary of the
 // board, sent to the canvas server in small batches, for tracing a problem later. Typed text is never kept.
-import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { modes } from '../board/mode.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
+import { view } from '../board/view.svelte.ts';
 import { live } from '../board/live.svelte.ts';
 import { send } from '../page/data.ts';
 import { toasts } from '../page/toast.svelte.ts';
@@ -60,11 +63,11 @@ class Debug {
   note(kind: string, what: string, detail?: string): void {
     if (!this.on) return;
     const now = {
-      apps: board.nodes.length,
-      cables: board.edges.length,
-      view: board.live ? 'live' : 'edit',
-      env: board.env,
-      zoom: Math.round((board.view?.zoom ?? 1) * 100) / 100,
+      apps: doc.nodes.length,
+      cables: doc.edges.length,
+      view: modes.live ? 'live' : 'edit',
+      env: stack.env,
+      zoom: Math.round((view.place?.zoom ?? 1) * 100) / 100,
     };
     this.#queue.push({
       at: new Date().toISOString(),

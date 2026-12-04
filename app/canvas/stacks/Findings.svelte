@@ -2,7 +2,7 @@
   // What the repos say about the stack's apps: where each runs locally, its deployed addresses, who calls whom.
   // Shown for review; only what stays ticked is written to the stack.
   import { SvelteSet } from 'svelte/reactivity';
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { toasts } from '../page/toast.svelte.ts';
 
@@ -32,7 +32,7 @@
   let after = $state(false);
   let busy = $state(false);
   const kept = new SvelteSet<string>();
-  const name = (id = '') => board.nameOf(id);
+  const name = (id = '') => stack.nameOf(id);
   const usable = (one: Finding) => !one.needs || kept.has(one.needs);
   const count = $derived(findings.filter(one => kept.has(one.id) && usable(one)).length);
 

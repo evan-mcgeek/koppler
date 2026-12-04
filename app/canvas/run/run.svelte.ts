@@ -2,6 +2,11 @@
 // request the agent or Koppler gets once it is confirmed. The plan itself is core/plan.
 import { describe, plan, type Plan, type RunIn } from '../../src/core/run/plan.ts';
 import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { infraPlan } from '../board/infra/plan.svelte.ts';
+import { placement } from '../board/layout/placement.svelte.ts';
+import { reach } from '../board/infra/reach.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { post, save, send } from '../page/data.ts';
 import { live, type Run } from '../board/live.svelte.ts';
 import { dialogs } from '../page/dialogs.svelte.ts';
@@ -39,13 +44,13 @@ const VERBS = [
   ['keeps', 'Keeps running'],
 ] as const;
 const newRunId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, '');
-const name = board.nameOf;
+const name = stack.nameOf;
 /** A card that is not an app, as the agent reads it: a queue, a database, a tunnel or an outside system. */
 const cardName = (key: string): string => {
   const [kind = '', ...rest] = key.split(':');
   const id = rest.join(':');
-  if (kind === 'queue') return `the queue ${board.queueName(id)}`;
-  if (kind === 'database') return `the database ${board.databaseName(id)}`;
+  if (kind === 'queue') return `the queue ${reach.queueName(id)}`;
+  if (kind === 'database') return `the database ${reach.databaseName(id)}`;
   if (kind === 'outside') return name(id);
   return `the tunnel to ${id}`;
 };
@@ -63,24 +68,24 @@ class Runs {
   graph(restart?: string) {
     const was = live.status?.live;
     const keep = (id: string) => !restart || id === restart || Object.hasOwn(was?.nodes ?? {}, id);
-    const mine = board.nodes
+    const mine = doc.nodes
       .filter(({ id }) => !this.leftOut[id])
       .map(({ id, data }) => {
-        const app = board.app(id);
+        const app = stack.app(id);
         return {
           id,
           branch: (data.run !== 'mock' && data.branch) || null,
           run: data.run as RunIn,
-          ...(data.hideTunnels && board.tunnelsOf(id).length > 0 && { tunnels: false as const }),
-          ...(data.showQueues && board.queuesOf(id).length > 0 && { queues: true as const }),
+          ...(data.hideTunnels && reach.tunnelsOf(id).length > 0 && { tunnels: false as const }),
+          ...(data.showQueues && reach.queuesOf(id).length > 0 && { queues: true as const }),
           ...(data.watch && data.run === 'cli' && { watch: true as const }),
-          ...(board.switchesOver(id) && { changes: data.changes ?? ('set-aside' as const) }),
+          ...(reach.switchesOver(id) && { changes: data.changes ?? ('set-aside' as const) }),
           ...(data.platform && data.run === 'cli' && !!app?.platforms.length && { platform: data.platform }),
           ...(data.run !== 'mock' && data.note.trim() && { note: data.note.trim() }),
-          ...(board.localLibraries(id).length > 0 && { libraries: board.localLibraries(id) }),
+          ...(reach.localLibraries(id).length > 0 && { libraries: reach.localLibraries(id) }),
         };
       });
-    const asked = board.edges
+    const asked = doc.edges
       .filter(({ source, target }) => !this.leftOut[source] && !this.leftOut[target])
       .map(({ source, target }) => ({ from: source, to: target }));
     // The rest stays as it runs: their settings and cables as last applied.
@@ -105,25 +110,25 @@ class Runs {
     const deployed = nodes
       .filter(node => node.run !== 'mock')
       .flatMap(({ id }) =>
-        (board.app(id)?.calls ?? [])
+        (stack.app(id)?.calls ?? [])
           .filter(to => !edges.some(edge => edge.from === id && edge.to === to))
           .map(to => ({ from: id, to })),
       );
     const queues = restart
       ? Object.fromEntries(Object.entries(was?.queues ?? {}).filter(([, where]) => where === 'local'))
       : Object.fromEntries(
-          board.infra.flatMap(card => (card.type === 'queue' && card.data.local ? [[card.data.queue, 'local']] : [])),
+          doc.infra.flatMap(card => (card.type === 'queue' && card.data.local ? [[card.data.queue, 'local']] : [])),
         );
     // A restart keeps the databases as they run; a run takes the board's.
     // The notes on the board's other cards that are on it now.
     const cardNotes = Object.fromEntries(
-      Object.entries(board.cardNotes).filter(([key]) => board.infra.some(card => card.id === key)),
+      Object.entries(doc.cardNotes).filter(([key]) => doc.infra.some(card => card.id === key)),
     );
     const databases = restart
       ? Object.fromEntries(Object.entries(was?.databases ?? {}).filter(([, where]) => where === 'local'))
-      : board.databases;
+      : doc.databases;
     return {
-      env: board.env,
+      env: stack.env,
       mode: 'auto',
       nodes,
       edges,
@@ -140,18 +145,18 @@ class Runs {
     return plan(status?.live ?? null, desired, {
       name,
       running: id => running?.includes(id),
-      strays: (running ?? []).filter(id => board.apps.some(app => app.id === id) && !status?.live?.nodes?.[id]),
+      strays: (running ?? []).filter(id => stack.apps.some(app => app.id === id) && !status?.live?.nodes?.[id]),
       startedOn: id => status?.runningEnvs?.[id],
-      queuesOf: id => board.queuesOf(id),
-      databasesOf: id => board.databasesOf(id),
-      current: id => board.app(id)?.current,
+      queuesOf: id => reach.queuesOf(id),
+      databasesOf: id => reach.databasesOf(id),
+      current: id => stack.app(id)?.current,
     });
   }
 
   /** The credentials the board's apps always need that are not stored yet. */
   #missing(): string[] {
-    return board.nodes.flatMap(({ id }) =>
-      (live.status?.secrets?.[id]?.[board.env] ?? [])
+    return doc.nodes.flatMap(({ id }) =>
+      (live.status?.secrets?.[id]?.[stack.env] ?? [])
         .filter(one => !one.stored && (!one.when || /^always\b/i.test(one.when.trim())))
         .map(one => `${one.name} for ${name(id)}`),
     );
@@ -159,18 +164,18 @@ class Runs {
 
   #describe(graph: ReturnType<Runs['graph']> & { mode: string; note?: string }): string {
     const env = graph.env.toUpperCase();
-    const calls = (from: string, to: string) => board.app(from)?.known.includes(to);
+    const calls = (from: string, to: string) => stack.app(from)?.known.includes(to);
     return [
       `ENV ${env}`,
       `MODE ${graph.mode === 'manual' ? 'manual: give me a checklist, change nothing' : 'auto: apply the changes and start everything'}`,
       ...(graph.note ? [`NOTE ${graph.note}`] : []),
-      ...Object.keys(graph.queues ?? {}).map(queue => `QUEUE ${board.queueName(queue)}: local, in the AWS emulator`),
+      ...Object.keys(graph.queues ?? {}).map(queue => `QUEUE ${reach.queueName(queue)}: local, in the AWS emulator`),
       ...Object.keys(graph.databases ?? {}).map(
-        database => `DATABASE ${board.databaseName(database)}: local, the user's own on this Mac`,
+        database => `DATABASE ${reach.databaseName(database)}: local, the user's own on this Mac`,
       ),
       ...Object.entries(graph.cardNotes ?? {}).map(([key, note]) => `NOTE on ${cardName(key)}: ${note}`),
       ...graph.nodes.flatMap(node => {
-        const platform = board.apps
+        const platform = stack.apps
           .find(app => app.id === node.id)
           ?.platforms.find(([value]) => value === node.platform);
         if (node.run === 'mock') return [`MOCK ${name(node.id)}: Koppler answers its mock responses from the stack`];
@@ -181,7 +186,7 @@ class Runs {
         ];
       }),
       ...graph.edges.map(({ from, to }) => {
-        const found = board.app(from)?.calls.includes(to);
+        const found = stack.app(from)?.calls.includes(to);
         const how = calls(from, to)
           ? ''
           : found
@@ -255,13 +260,13 @@ class Runs {
     }
     const steps = this.#plan(graph);
     const env = graph.env.toUpperCase();
-    const first = board.envs[0]?.toUpperCase() ?? '';
+    const first = stack.envs[0]?.toUpperCase() ?? '';
     // A note is for the agent: such a run goes to it first, since Koppler cannot act on free text.
     const byAgent = !!note || graph.nodes.some(node => 'note' in node);
     const missing = this.#missing();
-    const borrowed = board.nodes.filter(node => board.borrowsTunnels(node.id)).map(node => node.id);
-    const tunnels = board.plan;
-    const skipped = board.nodes.filter(node => node.data.hideTunnels && board.tunnelsOf(node.id).length);
+    const borrowed = doc.nodes.filter(node => reach.borrowsTunnels(node.id)).map(node => node.id);
+    const tunnels = infraPlan.plan;
+    const skipped = doc.nodes.filter(node => node.data.hideTunnels && reach.tunnelsOf(node.id).length);
     // What stands in the way has a list of what to do about it.
     const whatToDo = {
       label: 'What to do',
@@ -271,8 +276,8 @@ class Runs {
       },
     };
     const notes = (id: string): ReviewItem['notes'] => {
-      const node = board.nodes.find(one => one.id === id);
-      const app = board.app(id);
+      const node = doc.nodes.find(one => one.id === id);
+      const app = stack.app(id);
       if (!node || !app) return [];
       const onCurrent = !node.data.branch || node.data.branch === app.current;
       const changes = several(app.dirty, 'change').replace(/^(\d+) /, '$1 uncommitted ');
@@ -300,20 +305,20 @@ class Runs {
         ...(node.data.run === 'ide' ? [{ text: 'You start it; the agent only prepares it' }] : []),
         ...(node.data.run === 'mock' ? [{ text: 'A mock: its responses from the stack answer in its place' }] : []),
         ...(node.data.note ? [{ text: `Note: ${node.data.note}` }] : []),
-        ...(board.localLibraries(id).length
-          ? [{ text: `Uses your local ${board.localLibraries(id).join(', ')}` }]
+        ...(reach.localLibraries(id).length
+          ? [{ text: `Uses your local ${reach.localLibraries(id).join(', ')}` }]
           : []),
-        ...board
+        ...reach
           .databasesOf(id)
-          .filter(database => board.databases[database] && board.useOf(id, database)?.change)
+          .filter(database => doc.databases[database] && reach.useOf(id, database)?.change)
           .map(database => ({
-            text: `1 line changed for this run, undone on Stop: ${board.databaseName(database)} on this Mac`,
-            title: board.useOf(id, database)?.change?.file ?? '',
+            text: `1 line changed for this run, undone on Stop: ${reach.databaseName(database)} on this Mac`,
+            title: reach.useOf(id, database)?.change?.file ?? '',
           })),
       ];
     };
     // Databases by where the data lives: the deployed ones with the tunnel they go through, then those on this Mac.
-    const databases = board.infra.flatMap(card => (card.type === 'database' ? [card.data] : []));
+    const databases = doc.infra.flatMap(card => (card.type === 'database' ? [card.data] : []));
     const users = (apps: string[]) => `used by ${apps.map(name).join(', ')}`;
     const deployedDatabases = databases
       .filter(one => !one.local)
@@ -342,7 +347,7 @@ class Runs {
       ...(deployedDatabases.length
         ? [
             {
-              verb: board.protected ? 'stops' : 'deployed',
+              verb: stack.protected ? 'stops' : 'deployed',
               label: `Deployed ${env} databases`,
               items: deployedDatabases,
             },
@@ -371,10 +376,10 @@ class Runs {
               },
             ]
           : []),
-        ...(missing.length && board.protected
+        ...(missing.length && stack.protected
           ? [{ text: `Store first, then send: ${missing.join(', ')}.`, kind: 'prod' as const, act: whatToDo }]
           : []),
-        ...(board.protected
+        ...(stack.protected
           ? [
               {
                 text: `${env}: your local code reads and writes real ${env} data.${tunnels.length ? ` Running opens the ${env} ${tunnels.length === 1 ? 'tunnel' : 'tunnels'} listed below.` : ''}`,
@@ -397,21 +402,21 @@ class Runs {
               },
             ]
           : []),
-        ...(missing.length && !board.protected
+        ...(missing.length && !stack.protected
           ? [{ text: `Not stored yet, the agent will ask for it: ${missing.join(', ')}.` }]
           : []),
       ],
       groups: [
         // On PROD, the real data comes before anything else.
-        ...(board.protected ? databaseGroups.slice(0, deployedDatabases.length ? 1 : 0) : []),
+        ...(stack.protected ? databaseGroups.slice(0, deployedDatabases.length ? 1 : 0) : []),
         ...this.#groups(steps, notes),
         ...(Object.keys(called).length
           ? [
               {
                 verb: 'deployed',
-                label: `Calls ${board.protected ? env : `deployed ${env}`}`,
+                label: `Calls ${stack.protected ? env : `deployed ${env}`}`,
                 items: Object.entries(called).map(([to, from]) => {
-                  const callee = board.app(to);
+                  const callee = stack.app(to);
                   const can = callee?.cloned && !callee.outside && callee.answers;
                   return {
                     name: name(to),
@@ -421,8 +426,8 @@ class Runs {
                         label: 'Run locally',
                         title: `Run it locally too, and point ${from.map(name).join(', ')} at it`,
                         run: () => {
-                          board.add(to);
-                          for (const caller of from) board.connect(caller, to);
+                          placement.add(to);
+                          for (const caller of from) placement.connect(caller, to);
                           this.again();
                         },
                       },
@@ -454,7 +459,7 @@ class Runs {
               },
             ]
           : []),
-        ...(board.protected && deployedDatabases.length ? databaseGroups.slice(1) : databaseGroups),
+        ...(stack.protected && deployedDatabases.length ? databaseGroups.slice(1) : databaseGroups),
         ...(skipped.length
           ? [
               {
@@ -468,9 +473,9 @@ class Runs {
             ]
           : []),
       ],
-      ok: manual ? 'Get the checklist' : steps.nothing ? 'Run anyway' : board.protected ? `Run on ${env}` : 'Run',
-      prod: board.protected,
-      blocked: borrowed.length > 0 || (board.protected && missing.length > 0),
+      ok: manual ? 'Get the checklist' : steps.nothing ? 'Run anyway' : stack.protected ? `Run on ${env}` : 'Run',
+      prod: stack.protected,
+      blocked: borrowed.length > 0 || (stack.protected && missing.length > 0),
       confirm: () => {
         const confirmed = Object.fromEntries(VERBS.map(([verb]) => [verb, steps[verb]]));
         const text =
@@ -567,14 +572,14 @@ class Runs {
     const waiting = (live.status?.agent?.state ?? 'none') === 'none';
     return this.deliver(
       text,
-      { tag: 'koppler-facts', data: { env: board.env, app: id, gaps: empty } },
+      { tag: 'koppler-facts', data: { env: stack.env, app: id, gaps: empty } },
       waiting ? 'Saved. The agent gets it when one connects.' : 'Sent to the agent',
     );
   }
 
   /** Asks the agent to find out why an app failed to start; it says what it would change and asks before acting. */
   askToFix(id: string, step: string): Promise<boolean> {
-    const env = board.env.toUpperCase();
+    const env = stack.env.toUpperCase();
     const text = [
       'Fix this failed start, using the koppler:plan skill.',
       `ENV ${env}`,
@@ -583,7 +588,7 @@ class Runs {
       'Find the cause, say what you would change, and ask before you start, stop or restart anything.',
     ].join('\n');
     const data = {
-      env: board.env,
+      env: stack.env,
       failures: [{ connection: name(id), result: 'Failed to start', detail: step, app: id }],
     };
     const waiting = (live.status?.agent?.state ?? 'none') === 'none';
@@ -616,7 +621,7 @@ class Runs {
     // An app from the IDE only has Koppler's log follower here: the app itself keeps running in the IDE.
     const fromIde = (id: string) => live.status?.apps?.[id]?.running?.some(one => one.source === 'ide');
     const items = this.started.map(one => ({
-      name: board.apps.some(app => app.id === one)
+      name: stack.apps.some(app => app.id === one)
         ? name(one)
         : one.startsWith('tunnel-')
           ? `Tunnel ${one.slice(7)}`
@@ -716,7 +721,7 @@ class Runs {
   /** Stop: what Koppler started is stopped and its temporary changes are undone. */
   stop(): void {
     const { started, left } = this;
-    const others = started.filter(one => !board.app(one));
+    const others = started.filter(one => !stack.app(one));
     const running = started.length > 0;
     this.stopReview({
       title: running ? 'Stop and revert' : 'Revert temporary changes',
@@ -771,7 +776,7 @@ class Runs {
     data?: object;
     then?: () => void;
   }): void {
-    const steps = this.#plan({ env: board.env, nodes: {}, edges: [] });
+    const steps = this.#plan({ env: stack.env, nodes: {}, edges: [] });
     this.review = {
       ...shown,
       groups: [...(stops ? this.#groups(steps).filter(group => group.verb === 'stops') : []), ...also],
@@ -796,7 +801,7 @@ class Runs {
   }
   /** Whether anything Koppler would stop runs: nothing to stop and revert before leaving this stack. */
   get idle(): boolean {
-    return !this.#plan({ env: board.env, nodes: {}, edges: [] }).stops.length && !this.started.length;
+    return !this.#plan({ env: stack.env, nodes: {}, edges: [] }).stops.length && !this.started.length;
   }
   /** Does what the open review says; the review closes first, so what it does can open another. */
   confirm(): void {

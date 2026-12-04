@@ -3,7 +3,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Icon from '../page/Icon.svelte';
   import { chosen } from './areas.svelte.ts';
-  import { board } from './board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
 
   const own = $props.id();
   /** `id`: the checklist's, for another button to open it by. */
@@ -11,9 +11,9 @@
   let button = $state<HTMLButtonElement>();
   let list = $state<HTMLDivElement>();
   let open = $state(false);
-  const all = $derived(Object.entries(board.areas));
+  const all = $derived(Object.entries(stack.areas));
   const on = (area: string) => !chosen.narrows || chosen.ids.includes(area);
-  const count = (area: string) => board.apps.filter(app => app.areas.includes(area)).length;
+  const count = (area: string) => stack.apps.filter(app => app.areas.includes(area)).length;
   const apps = (n: number) => `${String(n)} ${n === 1 ? 'app' : 'apps'}`;
   const toggle = (area: string) => {
     const now = all.map(([one]) => one).filter(on);
@@ -79,7 +79,7 @@
         chosen.set(chosen.narrows ? all.map(([one]) => one) : []);
       }}
     />
-    <span class="name">All areas</span><span class="count">{apps(board.apps.length)}</span>
+    <span class="name">All areas</span><span class="count">{apps(stack.apps.length)}</span>
   </label>
   {#each all as [area, { name }] (area)}
     <div class="row" data-area={area}>

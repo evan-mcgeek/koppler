@@ -3,7 +3,8 @@
   import X from '@lucide/svelte/icons/x';
   import Pencil from '@lucide/svelte/icons/pencil';
   import { parseLog, parseStamped } from '../../src/core/text/logfmt.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { live } from '../board/live.svelte.ts';
   import { ALL, logs, type Names, type Span } from './logs.svelte.ts';
 
@@ -56,15 +57,15 @@
   const clock = (at: number) =>
     `${new Date(at).toLocaleTimeString([], { hour12: false })}.${String(at % 1000).padStart(3, '0')}`;
   // The name column fits the longest name it shows.
-  const nameWidth = $derived(Math.min(32, Math.max(4, ...board.nodes.map(node => board.logName(node.id).length))));
+  const nameWidth = $derived(Math.min(32, Math.max(4, ...doc.nodes.map(node => doc.logName(node.id).length))));
   let renaming = $state<string | null>(null);
   // Name when the app changes: a line of its own above the app's lines, and no name column.
   const byChange = $derived(logs.names === 'change');
-  const kindOf = $derived(Object.fromEntries(board.nodes.map(node => [node.id, node.data.kind])));
+  const kindOf = $derived(Object.fromEntries(doc.nodes.map(node => [node.id, node.data.kind])));
   const merged = $derived.by(() => {
     if (!all) return [];
     const seen: Record<string, number> = {};
-    return parseStamped(logs.all.filter(entry => !board.hiddenLogs[entry.app])).map((row, at, rows) => {
+    return parseStamped(logs.all.filter(entry => !doc.hiddenLogs[entry.app])).map((row, at, rows) => {
       const said = `${row.app} ${String(row.at)} ${row.text}`;
       const count = (seen[said] = (seen[said] ?? 0) + 1);
       const named = logs.names === 'every' || rows[at - 1]?.app !== row.app;
@@ -228,13 +229,13 @@
     </header>
     {#if all}
       <div class="apps" role="group" aria-label="Apps in this log">
-        {#each board.nodes as node (node.id)}
-          {@const name = board.logName(node.id)}
+        {#each doc.nodes as node (node.id)}
+          {@const name = doc.logName(node.id)}
           {#if renaming === node.id}
             <!-- svelte-ignore a11y_autofocus -->
             <input
               class="tag kind-{node.data.kind}"
-              aria-label="Name for {board.nameOf(node.id)} in this log"
+              aria-label="Name for {stack.nameOf(node.id)} in this log"
               value={name}
               maxlength="24"
               size={Math.max(4, name.length)}
@@ -244,23 +245,23 @@
                 if (ev.key === 'Escape') renaming = null;
               }}
               onblur={ev => {
-                if (renaming === node.id) board.aliasLog(node.id, ev.currentTarget.value);
+                if (renaming === node.id) doc.aliasLog(node.id, ev.currentTarget.value);
                 renaming = null;
               }}
             />
           {:else}
-            <span class="tag kind-{node.data.kind}" class:off={board.hiddenLogs[node.id]}>
+            <span class="tag kind-{node.data.kind}" class:off={doc.hiddenLogs[node.id]}>
               <button
                 type="button"
-                aria-pressed={!board.hiddenLogs[node.id]}
-                title={board.hiddenLogs[node.id] ? `Show ${name} in this log` : `Leave ${name} out of this log`}
+                aria-pressed={!doc.hiddenLogs[node.id]}
+                title={doc.hiddenLogs[node.id] ? `Show ${name} in this log` : `Leave ${name} out of this log`}
                 onclick={() => {
-                  board.showLog(node.id, !!board.hiddenLogs[node.id]);
+                  doc.showLog(node.id, !!doc.hiddenLogs[node.id]);
                 }}>{name}</button
               ><button
                 type="button"
                 class="rename"
-                aria-label="Rename {board.nameOf(node.id)} in this log"
+                aria-label="Rename {stack.nameOf(node.id)} in this log"
                 title="Give it a short name in this log"
                 onclick={() => {
                   renaming = node.id;
@@ -313,10 +314,10 @@
               <button
                 type="button"
                 class="n"
-                title="Leave {board.logName(row.app)} out of this log"
+                title="Leave {doc.logName(row.app)} out of this log"
                 onclick={() => {
-                  board.showLog(row.app, false);
-                }}>{board.logName(row.app)}</button
+                  doc.showLog(row.app, false);
+                }}>{doc.logName(row.app)}</button
               >
             </div>
           {/if}
@@ -333,10 +334,10 @@
               <button
                 type="button"
                 class="n kind-{kindOf[row.app]}"
-                title="Leave {board.logName(row.app)} out of this log"
+                title="Leave {doc.logName(row.app)} out of this log"
                 onclick={() => {
-                  board.showLog(row.app, false);
-                }}>{board.logName(row.app)}</button
+                  doc.showLog(row.app, false);
+                }}>{doc.logName(row.app)}</button
               >
             {/if}
             {#if row.items}

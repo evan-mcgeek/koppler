@@ -2,7 +2,7 @@
 import Hand from '@lucide/svelte/icons/hand';
 import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
 import { SelectionMode } from '@xyflow/svelte';
-import { board } from './board.svelte.ts';
+import { modes } from './mode.svelte.ts';
 
 export type Tool = 'select' | 'hand';
 export const TOOLS = [
@@ -57,17 +57,17 @@ export const frame = () => new Promise(requestAnimationFrame);
 let syncing = false;
 /** Shows the map alone, full screen, or brings the rest back; then fits it. */
 export async function present(fit: () => Promise<void> | void): Promise<void> {
-  board.present = !board.present;
+  modes.present = !modes.present;
   if (!syncing) {
     syncing = true;
-    board.entering = true;
-    while (board.present !== !!document.fullscreenElement) {
-      const want = board.present;
+    modes.entering = true;
+    while (modes.present !== !!document.fullscreenElement) {
+      const want = modes.present;
       await (want ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined);
       // No full screen here (or refused): the board is shown alone all the same.
       if (want !== !!document.fullscreenElement) break;
     }
-    board.entering = false;
+    modes.entering = false;
     syncing = false;
   }
   await frame();

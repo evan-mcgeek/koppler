@@ -11,6 +11,8 @@
   import { phaseFolds } from './phase-folds.svelte.ts';
   import { runs } from '../run/run.svelte.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
   import { stacks } from '../stacks/stacks.svelte.ts';
   import { discovered } from './discover.svelte.ts';
 
@@ -26,11 +28,11 @@
     route: 'routes to',
     starts: 'starts',
   };
-  const team = $derived(!board.own.some(one => one.name === board.name));
+  const team = $derived(!board.own.some(one => one.name === doc.name));
   const name = (card: string) => discovered.data(card, false).name;
   const steps = $derived(numbered(feature));
   const recorded = $derived.by(() => {
-    const known = linksOf(board.facts ?? { apps: {} });
+    const known = linksOf(reach.facts ?? { apps: {} });
     return steps.filter(({ step }) =>
       known.some(link => link.from === step.from && link.to === step.to && link.sure === 'confirmed'),
     ).length;
@@ -38,7 +40,7 @@
   /** The one step opened, by its number; a new board opens none. */
   let opened = $state<string | null>(null);
   $effect(() => {
-    if (board.name) untrack(() => (opened = null));
+    if (doc.name) untrack(() => (opened = null));
   });
   // A step picked or walked to in a folded phase opens its phase.
   $effect(() => {
@@ -73,7 +75,7 @@
 </script>
 
 <aside class="panel" aria-labelledby="feature-title">
-  <h2 id="feature-title">{board.name}</h2>
+  <h2 id="feature-title">{doc.name}</h2>
   <p class="kind">
     {team && stacks.shared ? 'Team feature board' : 'Feature board'} · {feature.phases.length}
     {feature.phases.length === 1 ? 'phase' : 'phases'} · {steps.length}
@@ -146,7 +148,7 @@
         type="button"
         disabled={asked}
         onclick={async () => {
-          asked = await runs.askSummaries(board.name ?? '', unsummed);
+          asked = await runs.askSummaries(doc.name ?? '', unsummed);
         }}>{asked ? 'Asked the agent' : 'Ask the agent for summaries'}</button
       >
     </div>

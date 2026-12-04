@@ -10,7 +10,7 @@
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Icon from '../page/Icon.svelte';
-  import { board } from './board.svelte.ts';
+  import { modes } from './mode.svelte.ts';
   import { TOOLS, type Tool } from './tools.svelte.ts';
   import { undo } from './undo.svelte.ts';
 
@@ -85,9 +85,9 @@
   <button
     class="tool"
     type="button"
-    aria-label={board.present ? 'Stop presenting' : 'Present'}
-    title={board.present ? 'Stop presenting (Esc)' : 'Present: the board alone, full screen (P)'}
-    aria-pressed={board.present}
+    aria-label={modes.present ? 'Stop presenting' : 'Present'}
+    title={modes.present ? 'Stop presenting (Esc)' : 'Present: the board alone, full screen (P)'}
+    aria-pressed={modes.present}
     onclick={map.onpresent}
   >
     <Icon of={Maximize} size={16} />

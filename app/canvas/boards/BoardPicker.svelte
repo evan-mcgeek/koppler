@@ -11,6 +11,9 @@
   import AreaFilter from '../board/AreaFilter.svelte';
   import { chosen as areaChoice } from '../board/areas.svelte.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { stacks } from '../stacks/stacks.svelte.ts';
   import { ago, openBoard, openFile, openFlow, openLink, savePage } from './boards.ts';
   import { tick } from 'svelte';
@@ -29,10 +32,10 @@
   /** The bar too narrow for the stack's name: it is the menu's first row instead. */
   const stackRow = $derived(bar.stackOut);
   const shows = (preset: StoredPreset) => preset.name.toLowerCase().includes(query.trim().toLowerCase());
-  const hasAreas = $derived(Object.keys(board.areas).length > 0);
+  const hasAreas = $derived(Object.keys(stack.areas).length > 0);
   const facts = $derived({
-    areas: board.areas,
-    apps: Object.fromEntries(board.apps.map(app => [app.id, { areas: app.areas }])),
+    areas: stack.areas,
+    apps: Object.fromEntries(stack.apps.map(app => [app.id, { areas: app.areas }])),
   });
   const areaOf = (preset: StoredPreset) =>
     boardArea(facts, { nodes: preset.nodes, ...(typeof preset['area'] === 'string' && { area: preset['area'] }) });
@@ -41,7 +44,7 @@
   /** Each door lists its own boards: Discover the feature boards, Run the run boards. */
   const entries = $derived<Entry[]>(
     [
-      ...board.team.map(preset => ({
+      ...stack.team.map(preset => ({
         name: preset.name,
         nodes: preset.nodes,
         area: preset['area'],
@@ -55,7 +58,7 @@
         mine: true,
         preset,
       })),
-    ].filter(one => !!one.preset['feature'] === board.discovering),
+    ].filter(one => !!one.preset['feature'] === modes.discovering),
   );
   /** Every board by area, those the chosen areas hide counted; a search looks through every board. */
   const listed = $derived(
@@ -69,16 +72,16 @@
   const hiddenMatches = $derived(entries.filter(one => shows(one.preset) && !shownEntries.has(one)));
   /** The board on screen, kept at the top while the chosen areas hide it. */
   const pinned = $derived(
-    !query.trim() && board.name
-      ? entries.find(one => one.name === board.name && one.mine === mine && !shownEntries.has(one))
+    !query.trim() && doc.name
+      ? entries.find(one => one.name === doc.name && one.mine === mine && !shownEntries.has(one))
       : undefined,
   );
   /** The board on screen's area, when the chosen areas leave it out. */
   const outside = $derived.by(() => {
     if (!hasAreas || !areaChoice.narrows) return undefined;
-    const here = [...board.own, ...board.team].find(one => one.name === board.name);
+    const here = [...board.own, ...stack.team].find(one => one.name === doc.name);
     const id = here && areaOf(here).id;
-    return id && !areaChoice.ids.includes(id) ? (board.areas[id]?.name ?? id) : undefined;
+    return id && !areaChoice.ids.includes(id) ? (stack.areas[id]?.name ?? id) : undefined;
   });
   /** "Shipping, Notifications and Accounts". */
   const joined = (names: string[]) =>
@@ -96,21 +99,21 @@
   let link = $state('');
   let hint = $state({ text: OPEN_HINT, warn: false });
   let busy = $state(false);
-  const mine = $derived(board.own.some(one => one.name === board.name));
+  const mine = $derived(board.own.some(one => one.name === doc.name));
   /** A board opened from a link or a file, read again from there: it replaces the one kept, and opens. */
   const reload = async (from: string, name: string) => {
     const why = await openLink(from);
     toasts.show(why ? `Cannot reload ${name}. ${why}` : `Reloaded ${name} from ${from}.`, why ? 'warning' : 'message');
   };
-  const shared = $derived(!mine && board.team.some(one => one.name === board.name));
+  const shared = $derived(!mine && stack.team.some(one => one.name === doc.name));
   /** A stack nobody else uses has no team: its boards carry no Team mark. */
   const teamed = $derived(stacks.shared);
   /** Discover with no feature board open shows the whole stack. */
-  const whole = $derived(board.discovering && !board.feature);
+  const whole = $derived(modes.discovering && !doc.feature);
   const label = $derived(
     whole
       ? 'Whole stack'
-      : (board.name ?? (board.scratch && board.nodes[0] ? `${board.nodes[0].data.name} alone` : 'New board')),
+      : (doc.name ?? (board.scratch && doc.nodes[0] ? `${doc.nodes[0].data.name} alone` : 'New board')),
   );
   const options = () => [...(list?.querySelectorAll<HTMLButtonElement>('.row > button:first-child') ?? [])];
   const close = () => list?.hidePopover();
@@ -127,7 +130,7 @@
     if (ev.newState !== 'open') return;
     setting = null;
     query = '';
-    named = board.name ?? '';
+    named = doc.name ?? '';
     link = '';
     hint = { text: OPEN_HINT, warn: false };
   };
@@ -157,7 +160,7 @@
   /** A board's area by name, said under it where the list is not by area. */
   const areaName = (entry: Entry) => {
     const id = areaOf(entry.preset).id;
-    return id ? (board.areas[id]?.name ?? id) : 'No area';
+    return id ? (stack.areas[id]?.name ?? id) : 'No area';
   };
   /** The board as the page `koppler export --board` writes, saved as a download. */
   const exportBoard = async (preset: StoredPreset) => {
@@ -218,13 +221,13 @@
       toasts.show(`Could not set the area of ${preset.name}. ${said.error}`, 'warning');
       return;
     }
-    if (board.name === preset.name) board.handArea = area;
+    if (doc.name === preset.name) doc.handArea = area;
   };
   const choose = (preset: StoredPreset) => {
     close();
-    if (preset.name === board.name) return;
+    if (preset.name === doc.name) return;
     // A feature board opens in Discover with what runs left as it is.
-    if (board.discovering) openFlow(preset);
+    if (modes.discovering) openFlow(preset);
     else openBoard(preset);
   };
   const size = (preset: StoredPreset) => {
@@ -247,7 +250,7 @@
       toasts.show(`Could not share ${preset.name}: ${where.error}`, 'warning');
       return;
     }
-    const replaces = board.team.some(one => one.name === preset.name);
+    const replaces = stack.team.some(one => one.name === preset.name);
     runs.review = {
       title: `Share ${preset.name} with the team`,
       sub: where.repo
@@ -268,8 +271,8 @@
               run: () => window.open(said.url, '_blank', 'noopener'),
             });
           else {
-            const at = board.team.findIndex(one => one.name === preset.name);
-            board.keptForTeam(at < 0 ? board.team.length : at, value);
+            const at = stack.team.findIndex(one => one.name === preset.name);
+            board.keptForTeam(at < 0 ? stack.team.length : at, value);
             toasts.show(`${preset.name} is a team board now. Commit the stack's repo, so your team gets it.`);
           }
         });
@@ -280,7 +283,7 @@
   const askDelete = (preset: StoredPreset) => {
     close();
     const cables = preset.edges.length;
-    const onScreen = board.name === preset.name;
+    const onScreen = doc.name === preset.name;
     runs.review = {
       title: `Delete board "${preset.name}"?`,
       sub: `${size(preset)} and ${String(cables)} ${cables === 1 ? 'cable' : 'cables'}, with their branches and notes.${onScreen ? ' It is the board on screen, so the screen empties.' : ''}`,
@@ -330,7 +333,7 @@
   >
     <button
       type="button"
-      aria-current={preset.name === board.name}
+      aria-current={preset.name === doc.name}
       title={typeof preset['source'] === 'string'
         ? `Opened from ${preset['source']}`
         : elsewhere
@@ -374,7 +377,7 @@
 <button
   bind:this={picker}
   class="picker"
-  class:chosen={!!board.name}
+  class:chosen={!!doc.name}
   type="button"
   aria-label="Board: {label}"
   aria-haspopup="dialog"
@@ -410,7 +413,7 @@
 >
   {#if stackRow}
     <div class="stack-row">
-      <span class="label">Stack</span><span class="name">{board.stack}</span>
+      <span class="label">Stack</span><span class="name">{stack.name}</span>
       <button
         type="button"
         onclick={() => {
@@ -422,7 +425,7 @@
   {/if}
   {#if setting}
     {@const { preset, mine: yours } = setting}
-    {@const hand = typeof preset['area'] === 'string' && preset['area'] in board.areas ? preset['area'] : null}
+    {@const hand = typeof preset['area'] === 'string' && preset['area'] in stack.areas ? preset['area'] : null}
     {@const heading = `${preset.name} · area`}
     <div class="set-area">
       <div class="set-head">
@@ -457,7 +460,7 @@
             >Worked out from its apps<small id="{id}-why">{areaWhy(facts, preset)}</small></span
           ></button
         >
-        {#each Object.entries(board.areas) as [area, one] (area)}
+        {#each Object.entries(stack.areas) as [area, one] (area)}
           <button
             type="button"
             role="menuitemradio"
@@ -492,7 +495,7 @@
           >{/if}
       </div>
     {/if}
-    {#if board.discovering && !query.trim()}
+    {#if modes.discovering && !query.trim()}
       <div class="row whole-row">
         <button
           type="button"
@@ -535,7 +538,7 @@
     {/if}
     {#if !entries.length}
       <p class="none">
-        {board.discovering
+        {modes.discovering
           ? 'No feature boards yet: ask the agent for one.'
           : 'No boards yet. A board is kept as soon as it has an app.'}
       </p>
@@ -544,7 +547,7 @@
     {/if}
     <div class="strip">
       <div class="acts">
-        {#if board.discovering}
+        {#if modes.discovering}
           <button
             type="button"
             title="A feature board: describe it, and the agent proposes the apps and links it uses"
@@ -564,7 +567,7 @@
         {/if}
         <button
           type="button"
-          disabled={whole || !board.nodes.length}
+          disabled={whole || !doc.nodes.length}
           onclick={() => {
             close();
             board.duplicate();
@@ -574,7 +577,7 @@
       {#if (mine || shared) && !whole}
         <form onsubmit={rename}>
           <input type="text" aria-label="Name of this board" maxlength="80" bind:value={named} />
-          <button type="submit" disabled={named.trim() === board.name}>Rename</button>
+          <button type="submit" disabled={named.trim() === doc.name}>Rename</button>
         </form>
       {/if}
       <form onsubmit={fromLink}>

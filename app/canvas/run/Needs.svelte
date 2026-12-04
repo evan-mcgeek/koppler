@@ -3,7 +3,7 @@
   // own checks that wait for approval, and facts the stack lacks for an environment. Shown only when there is
   // something to do.
   import Command from '../page/Command.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { live } from '../board/live.svelte.ts';
   import { runs } from './run.svelte.ts';
 
@@ -43,7 +43,7 @@
       : command(check)
         ? `Missing${needed(check) ? `, ${needed(check)}` : ''}. Install it with:`
         : `${check.detail ?? ''}${needed(check) ? ` (${needed(check)})` : ''}`;
-  const appName = board.nameOf;
+  const appName = stack.nameOf;
   const appsIn = (env: string) => [...new Set(gaps.filter(gap => gap.env === env).map(gap => gap.app ?? ''))];
   const gapsOf = (env: string, app?: string) => gaps.filter(gap => gap.env === env && (!app || gap.app === app));
   /** A gap without the app's name, which its heading already says. */

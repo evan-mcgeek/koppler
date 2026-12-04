@@ -16,6 +16,7 @@
   import EnvOverrides from './EnvOverrides.svelte';
   import SettingsField from './SettingsField.svelte';
   import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { live } from '../board/live.svelte.ts';
   import { runs } from '../run/run.svelte.ts';
@@ -48,7 +49,7 @@
   let title = $state('');
   let at = $state('');
   /** The stack as it is kept, and the draft the panel edits. */
-  let stack = $state.raw<unknown>(null);
+  let original = $state.raw<unknown>(null);
   let draft = $state.raw<unknown>(null);
   let schema = $state.raw<Schema | null>(null);
   let locks = $state<string[]>([]);
@@ -132,13 +133,14 @@
     return other.length ? [...own, { name: 'Other', about: OTHER_ABOUT, keys: other }] : own;
   });
   const shown = $derived(tabs[Math.min(tab, tabs.length - 1)]);
-  const count = $derived(changes(stack, draft));
+  const count = $derived(changes(original, draft));
   const valueAt = (from: unknown, path: string) => (path ? getAt(from, parts(path)) : from);
-  const changedAt = (path: string) => changes(valueAt(stack, path), valueAt(draft, path), path.split('.').at(-1)) > 0;
+  const changedAt = (path: string) =>
+    changes(valueAt(original, path), valueAt(draft, path), path.split('.').at(-1)) > 0;
   const changedIn = (keys: string[]) => keys.filter(key => changedAt(child(at, key)));
   /** The fields with a change, by name. */
   const named = $derived.by(() => {
-    const kept = (valueAt(stack, at) ?? {}) as Record<string, unknown>;
+    const kept = (valueAt(original, at) ?? {}) as Record<string, unknown>;
     return changedIn([...new Set([...Object.keys(kept), ...Object.keys(value ?? {})])]).map(key => label(key, !at));
   });
   const wrongIn = (keys: string[]) =>
@@ -175,7 +177,7 @@
     choices = { ...NO_CHOICES, ...here };
     schema = loaded;
     const { source: _source, found: _found, ...own } = registry;
-    stack = own;
+    original = own;
     draft = JSON.parse(JSON.stringify(own)) as unknown;
     dialog?.showModal();
   }
@@ -253,8 +255,8 @@
     },
     keys: path => {
       if (/(^|\.)consumes$/.test(path))
-        return board.apps.map(one => one.id).filter(id => !path.startsWith(`apps.${id}.`));
-      if (/(^|\.)(envs|sam\.envs)$/.test(path)) return board.envs;
+        return stack.apps.map(one => one.id).filter(id => !path.startsWith(`apps.${id}.`));
+      if (/(^|\.)(envs|sam\.envs)$/.test(path)) return stack.envs;
       if (/(^|\.)uses$/.test(path))
         return Object.keys((getAt(draft, ['databases']) as Record<string, unknown> | undefined) ?? {});
       if (/(^|\.)(publishes|reads)$/.test(path))
@@ -278,13 +280,13 @@
       if (first >= 0) tab = first;
       return;
     }
-    stack = JSON.parse(JSON.stringify(draft)) as unknown;
+    original = JSON.parse(JSON.stringify(draft)) as unknown;
     problems = new Map();
     saved = true;
     changed = true;
   };
   const discard = () => {
-    draft = JSON.parse(JSON.stringify(stack)) as unknown;
+    draft = JSON.parse(JSON.stringify(original)) as unknown;
     problems = new Map();
   };
   const close = () => {
@@ -378,7 +380,7 @@
                     onchange={() =>
                       void ctx.save(
                         child(at, 'schedule'),
-                        kind === 'schedule' ? Object.fromEntries(board.envs.map(env => [env, ''])) : undefined,
+                        kind === 'schedule' ? Object.fromEntries(stack.envs.map(env => [env, ''])) : undefined,
                       )}
                   />{said}
                 </label>
@@ -392,11 +394,11 @@
           <JobSchedule
             path={child(at, 'schedule')}
             schedule={(value['schedule'] ?? {}) as Record<string, string>}
-            envs={board.envs}
+            envs={stack.envs}
             {ctx}
           />
         {:else if shown?.view === 'envs' && app && value}
-          <EnvOverrides path={at} app={value} schema={shape} envs={board.envs} {ctx} />
+          <EnvOverrides path={at} app={value} schema={shape} envs={stack.envs} {ctx} />
         {:else if shown?.view === 'areas'}
           <AreasTab stack={draft} {ctx} />
         {:else if shown?.view === 'apps'}

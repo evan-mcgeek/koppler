@@ -1,6 +1,8 @@
 // The board at a glance, and the Flow check behind it: every app of the run, its tunnels and its cables, tested in
 // one go. It never reads a production credential.
-import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { infraPlan } from '../board/infra/plan.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { live } from '../board/live.svelte.ts';
 import { probes, type Payload, type Probe } from './probes.svelte.ts';
 import { runs } from './run.svelte.ts';
@@ -15,7 +17,7 @@ export interface FlowJob {
   to?: string;
   payload: Payload;
 }
-const name = board.nameOf;
+const name = stack.nameOf;
 const several = (count: number, one: string, many: string) => `${String(count)} ${count === 1 ? one : many}`;
 const label = (job: FlowJob) => (job.to ? `${job.from} to ${job.to}` : job.from);
 const tunnelKey = (tunnel: { host: string; original: number }) => `tunnel:${tunnel.host}:${String(tunnel.original)}`;
@@ -26,7 +28,7 @@ class Health {
   asked = $state(false);
 
   /** The apps of this board that are part of what runs. */
-  readonly sent: string[] = $derived(board.cards.map(node => node.id).filter(id => live.sent(id)));
+  readonly sent: string[] = $derived(doc.cards.map(node => node.id).filter(id => live.sent(id)));
   /** Its process is up but it does not answer yet. */
   starting(id: string): boolean {
     return live.sent(id) && !!live.status?.running?.includes(id) && live.up(id) === false;
@@ -45,7 +47,7 @@ class Health {
       else if (steps.some(step => step.state === 'user'))
         items.push({ level: 'warn', id, text: `${name(id)} is waiting on you` });
     }
-    for (const tunnel of board.plan) {
+    for (const tunnel of infraPlan.plan) {
       const id = tunnel.apps.find(app => ids.includes(app));
       if (id && live.status?.ports?.[String(tunnel.port)] === false)
         items.push({ level: 'bad', id, text: `${tunnel.what} tunnel is closed` });
@@ -71,10 +73,10 @@ class Health {
   /** Every connection on the board: each app, each cable, each database or cache tunnel. */
   jobs(): FlowJob[] {
     return [
-      ...board.cards
-        .filter(({ id }) => board.app(id)?.serves)
+      ...doc.cards
+        .filter(({ id }) => stack.app(id)?.serves)
         .map(({ id }): FlowJob => ({ kind: 'app', key: `node:${id}`, id, from: name(id), payload: { node: id } })),
-      ...board.edges.map(({ id, source, target }): FlowJob => ({
+      ...doc.edges.map(({ id, source, target }): FlowJob => ({
         kind: 'cable',
         key: id,
         id: source,
@@ -82,7 +84,7 @@ class Health {
         to: `local ${name(target)}`,
         payload: { from: source, to: target },
       })),
-      ...board.links.map(({ from, tunnel }): FlowJob => ({
+      ...infraPlan.links.map(({ from, tunnel }): FlowJob => ({
         kind: 'tunnel',
         key: `${from}>${tunnelKey(tunnel)}`,
         id: from,
@@ -106,7 +108,7 @@ class Health {
     this.asked = false;
     const unsent = (job: FlowJob) =>
       Object.values(job.payload).find(
-        (id): id is string => typeof id === 'string' && board.apps.some(app => app.id === id) && !live.sent(id),
+        (id): id is string => typeof id === 'string' && stack.apps.some(app => app.id === id) && !live.sent(id),
       );
     probes.forget(flow.map(job => job.key));
     for (const job of flow) {
@@ -134,7 +136,7 @@ class Health {
     if (!failures.length) return;
     const text = [
       'Fix what the Koppler flow check found, using the koppler:plan skill.',
-      `ENV ${board.env.toUpperCase()}`,
+      `ENV ${stack.env.toUpperCase()}`,
       'FAILED:',
       ...failures.map(one => `  ${one.connection}: ${one.result}. ${one.detail}`),
       'Find the cause of each, say what you would change, and ask before you start, stop or restart anything.',
@@ -142,17 +144,17 @@ class Health {
     const waiting = (live.status?.agent?.state ?? 'none') === 'none';
     this.asked = await runs.deliver(
       text,
-      { tag: 'koppler-fix', data: { env: board.env, failures } },
+      { tag: 'koppler-fix', data: { env: stack.env, failures } },
       waiting ? 'Saved. The agent gets it when one connects.' : 'Sent to the agent',
     );
   }
 
   /** The one light: its state, what it says, and what resting on it adds. */
   readonly chip: { state: 'bad' | 'busy' | 'warn' | 'idle' | 'ok'; label: string; title: string } = $derived.by(() => {
-    const ids = board.cards.map(node => node.id);
+    const ids = doc.cards.map(node => node.id);
     const run = live.status?.live;
     const runEnv = run?.env && Object.keys(run.nodes ?? {}).length ? run.env : null;
-    const otherEnv = runEnv && runEnv !== board.env ? runEnv.toUpperCase() : null;
+    const otherEnv = runEnv && runEnv !== stack.env ? runEnv.toUpperCase() : null;
     // A failed start outranks everything that is still on its way.
     const failed = otherEnv ? [] : this.sent.filter(id => live.steps(id).some(step => step.state === 'failed'));
     if (failed.length)
@@ -172,7 +174,7 @@ class Health {
     // Apps that run but this board does not show: never "Nothing running" while they do.
     const unseen =
       !this.busy && !otherEnv && !apps
-        ? (live.status?.running ?? []).filter(id => board.apps.some(app => app.id === id) && !ids.includes(id))
+        ? (live.status?.running ?? []).filter(id => stack.apps.some(app => app.id === id) && !ids.includes(id))
         : [];
     if (unseen.length)
       return {
@@ -192,7 +194,7 @@ class Health {
       return {
         state: 'warn',
         label: `Running on ${otherEnv}`,
-        title: `What runs now is your ${otherEnv} board. This board is set to ${board.env.toUpperCase()} and has not been run; Run switches over.`,
+        title: `What runs now is your ${otherEnv} board. This board is set to ${stack.env.toUpperCase()} and has not been run; Run switches over.`,
       };
     if (!apps) return { state: 'idle', label: '0 running', title: 'Nothing on the board is running. Run starts it.' };
     // After a Flow check the light says what its report says; before one, what the cards and tunnels show.

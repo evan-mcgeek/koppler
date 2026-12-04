@@ -1,21 +1,22 @@
 <script lang="ts">
   // On a run board planned from a feature board: the flow it came from, and the way back to it in Discover.
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
   import { openFlow } from '../boards/boards.ts';
   import { discovered } from './discover.svelte.ts';
 
-  const flow = $derived(board.boardNamed(board.flow ?? undefined));
+  const flow = $derived(board.boardNamed(doc.flow ?? undefined));
 </script>
 
-{#if board.flow}
+{#if doc.flow}
   <div class="flow-chip" role="note" aria-label="Flow">
-    <span class="label">Flow</span><span class="name">{board.flow}</span>
+    <span class="label">Flow</span><span class="name">{doc.flow}</span>
     {#if flow?.['feature']}
       <button
         type="button"
         title="Its feature board in Discover, with this board's apps picked"
         onclick={() => {
-          const apps = board.nodes.map(node => node.id);
+          const apps = doc.nodes.map(node => node.id);
           openFlow(flow);
           discovered.picked = apps;
         }}>Open in Discover</button

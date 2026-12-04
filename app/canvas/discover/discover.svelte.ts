@@ -19,6 +19,11 @@ import {
 } from '../../src/core/boards/feature.ts';
 import { areaNames, chosen } from '../board/areas.svelte.ts';
 import { board } from '../board/board.svelte.ts';
+import { doc } from '../board/doc.svelte.ts';
+import { modes } from '../board/mode.svelte.ts';
+import { placement } from '../board/layout/placement.svelte.ts';
+import { reach } from '../board/infra/reach.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { post } from '../page/data.ts';
 import { live } from '../board/live.svelte.ts';
 import { runs } from '../run/run.svelte.ts';
@@ -74,20 +79,20 @@ const carries = (link: Pick<Link, 'from' | 'to' | 'through'>, step: { from: Card
 
 class Discovered {
   /** The board's own cards: its apps, and the outside systems put on it by hand. */
-  #own = $derived([...board.nodes.map(node => node.id), ...board.pinned]);
+  #own = $derived([...doc.nodes.map(node => node.id), ...doc.pinned]);
   /** What the map always shows, whatever the areas: a feature board's own cards. The whole stack keeps none. */
-  #always = $derived(board.feature ? [...featureCards(board.feature), ...this.#own] : []);
+  #always = $derived(doc.feature ? [...featureCards(doc.feature), ...this.#own] : []);
   /** The apps the chosen areas leave off the map, and the areas they are in. */
   hiding = $derived(
     hiddenBy(
-      { areas: board.areas, apps: board.facts?.apps ?? {} },
+      { areas: stack.areas, apps: reach.facts?.apps ?? {} },
       chosen.narrows ? chosen.ids : undefined,
       this.#always,
     ),
   );
   /** The map with the kinds of card hidden in the Show menu taken off. */
   map = $derived.by(() => {
-    const facts = board.facts;
+    const facts = reach.facts;
     const all = this.#all;
     if (!facts || !hidden.ids.length) return all;
     return withoutHidden(all, card => hides(facts, hidden.ids, card));
@@ -98,16 +103,16 @@ class Discovered {
   }
   /** The map: the whole stack, or a feature's cards and what was brought in from each opened card. */
   #all = $derived.by(() => {
-    const facts = board.facts;
+    const facts = reach.facts;
     if (!facts) return { cards: [], links: [] as Link[] };
-    const feature = board.feature;
+    const feature = doc.feature;
     const areas = chosen.narrows ? chosen.ids : undefined;
     // The whole stack: every card as it is, none a board's.
     if (!feature) {
       const whole = mapOf(facts, [], [], true, areas);
       return { cards: whole.cards.map(one => ({ ...one, onBoard: true })), links: whole.links };
     }
-    const shown = mapOf(facts, this.#always, board.discover.open, false, areas);
+    const shown = mapOf(facts, this.#always, doc.discover.open, false, areas);
     // A step the stack has no link for yet is drawn as found, until it is accepted and recorded.
     const missing = numbered(feature)
       .map(({ step }) => step)
@@ -116,7 +121,7 @@ class Discovered {
     return { cards: shown.cards, links: [...shown.links, ...missing] };
   });
   /** The feature's steps, numbered, in order. */
-  steps = $derived(board.feature ? numbered(board.feature) : []);
+  steps = $derived(doc.feature ? numbered(doc.feature) : []);
   /** A link's steps: one link can be a step in several phases, and one through hidden cards carries each hop. */
   stepsOf(link: Pick<Link, 'from' | 'to' | 'through'>): Numbered[] {
     return this.steps.filter(one => carries(link, one.step));
@@ -154,21 +159,21 @@ class Discovered {
   /** Each card's height as drawn: a long name makes a card taller. */
   heights = $state<Record<Card, number>>({});
 
-  #dead = $derived(board.facts ? deadEnds(board.facts) : new Set<Card>());
+  #dead = $derived(reach.facts ? deadEnds(reach.facts) : new Set<Card>());
   /** How many of the stack's apps each repo holds. */
   #perRepo = $derived(
-    Object.values(board.facts?.apps ?? {}).reduce<Record<string, number>>((count, app) => {
+    Object.values(reach.facts?.apps ?? {}).reduce<Record<string, number>>((count, app) => {
       const slug = app.slug?.toLowerCase();
       if (slug) count[slug] = (count[slug] ?? 0) + 1;
       return count;
     }, {}),
   );
   /** An app's name, and its areas in brackets. */
-  #withAreas = (card: Card) => `${board.nameOf(card)} (${areaNames(card).join(', ')})`;
+  #withAreas = (card: Card) => `${stack.nameOf(card)} (${areaNames(card).join(', ')})`;
   /** What a card shows. */
   data(card: Card, onBoard: boolean, outside: Card[] = []): LeanData {
-    const facts = board.facts;
-    const proposed = !!board.feature && proposedCard(board.feature, card);
+    const facts = reach.facts;
+    const proposed = !!doc.feature && proposedCard(doc.feature, card);
     const slug = facts?.apps[card]?.slug ?? '';
     const repo = (this.#perRepo[slug.toLowerCase()] ?? 0) > 1 ? (slug.split('/').pop() ?? '') : '';
     const edit = live.status?.changed?.[card];
@@ -211,43 +216,43 @@ class Discovered {
       const kind = facts?.databases?.[id]?.kind ?? '';
       return {
         ...base,
-        name: board.databaseName(id),
+        name: reach.databaseName(id),
         tag: 'DB',
         meta: kind.charAt(0).toUpperCase() + kind.slice(1),
       };
     }
-    const stack = facts?.apps[card];
-    const app = board.app(card);
-    if (stack?.schedule) {
-      const expression = stack.schedule[board.env] ?? '';
+    const fact = facts?.apps[card];
+    const app = stack.app(card);
+    if (fact?.schedule) {
+      const expression = fact.schedule[stack.env] ?? '';
       const from = Object.entries(facts?.apps ?? {}).find(
         ([other, one]) => other !== card && !one.schedule && one.slug && one.slug.toLowerCase() === slug.toLowerCase(),
       )?.[1].name;
       return {
         ...base,
         repo: '',
-        name: stack.name,
-        tag: app?.kindLabel ?? stack.kind,
+        name: fact.name,
+        tag: app?.kindLabel ?? fact.kind,
         meta: '',
         job: {
-          words: expression ? scheduleWords(expression) : `no schedule on ${board.env.toUpperCase()}`,
+          words: expression ? scheduleWords(expression) : `no schedule on ${stack.env.toUpperCase()}`,
           expression,
-          env: board.env,
+          env: stack.env,
           from: from ?? '',
         },
       };
     }
-    if (stack?.outside)
+    if (fact?.outside)
       return {
         ...base,
-        name: stack.name,
+        name: fact.name,
         tag: 'OUTSIDE',
-        meta: typeof stack.outside === 'string' ? stack.outside : 'Outside system',
+        meta: typeof fact.outside === 'string' ? fact.outside : 'Outside system',
       };
     return {
       ...base,
-      name: stack?.name ?? card,
-      tag: app?.kindLabel ?? stack?.kind ?? '',
+      name: fact?.name ?? card,
+      tag: app?.kindLabel ?? fact?.kind ?? '',
       meta: app?.cloned ? '' : 'On GitHub',
       cloned: !!app?.cloned,
       app: !!app?.cloned,
@@ -257,12 +262,12 @@ class Discovered {
 
   /** When a phase starts on a schedule, not from a call: its first step leaves a scheduled job. Its schedule in words. */
   startsOn(phase: { steps: { from: Card }[] }): string {
-    const expression = board.facts?.apps[phase.steps[0]?.from ?? '']?.schedule?.[board.env];
+    const expression = reach.facts?.apps[phase.steps[0]?.from ?? '']?.schedule?.[stack.env];
     return expression ? scheduleWords(expression) : '';
   }
   /** Each scheduled job on the map with the app on it whose repo it ships from: drawn side by side, joined by a line. */
   sameRepo = $derived.by((): [Card, Card][] => {
-    const apps = board.facts?.apps ?? {};
+    const apps = reach.facts?.apps ?? {};
     const shown = this.map.cards.map(one => one.card);
     return shown.flatMap((job): [Card, Card][] => {
       const slug = apps[job]?.schedule && apps[job].slug?.toLowerCase();
@@ -273,7 +278,7 @@ class Discovered {
   });
   /** The layout Arrange last chose. */
   get direction(): Direction {
-    return DIRECTIONS[(board.discover.layout ?? 0) % DIRECTIONS.length] ?? 'RIGHT';
+    return DIRECTIONS[(doc.discover.layout ?? 0) % DIRECTIONS.length] ?? 'RIGHT';
   }
   /** What the map's layout is worked out from: its cards as measured, its links, the layout chosen. */
   layoutInput = $derived.by(() => {
@@ -297,7 +302,7 @@ class Discovered {
   // While a new layout is worked out, the cards stay where the last one put them.
   positions = $derived(
     placesOf(
-      board.discover.at,
+      doc.discover.at,
       this.map.cards.map(one => one.card),
       (this.layout ?? this.laid)?.at ?? {},
     ),
@@ -325,9 +330,9 @@ class Discovered {
   }
   /** Arrange, as on a board: pressed again on the map as it left it, it gives the next of its layouts. */
   arrange(): void {
-    const next = (board.discover.layout ?? 0) + (this.#untouched() ? 1 : 0);
+    const next = (doc.discover.layout ?? 0) + (this.#untouched() ? 1 : 0);
     // The cards go where the layout puts them, once it is worked out.
-    board.discover = { ...board.discover, at: {}, layout: next % DIRECTIONS.length };
+    doc.discover = { ...doc.discover, at: {}, layout: next % DIRECTIONS.length };
   }
 
   /** On a feature board, brings in a card's links: laid out again with the rest, or beside it once cards were moved by hand. */
@@ -335,9 +340,9 @@ class Discovered {
     const before = new Set(this.map.cards.map(one => one.card));
     const at = { ...this.positions };
     const laidOut = this.#untouched();
-    board.discover = { ...board.discover, open: [...new Set([...board.discover.open, card])] };
+    doc.discover = { ...doc.discover, open: [...new Set([...doc.discover.open, card])] };
     // Laid out and not moved since, or not placed yet: the layout places the new cards with the rest and routes every link.
-    if (laidOut) board.discover = { ...board.discover, at: {} };
+    if (laidOut) doc.discover = { ...doc.discover, at: {} };
     if (laidOut || ![...before].every(id => at[id])) return;
     this.#beside(
       at,
@@ -356,11 +361,11 @@ class Discovered {
       while (taken(x, y)) y += CARD.h + 36;
       at[id] = { x, y };
     }
-    board.discover = { ...board.discover, at };
+    doc.discover = { ...doc.discover, at };
   }
   /** Cards back on the map while the rest were moved by hand: each beside a card it links to, never on one. */
   placeReturning(): void {
-    const at = { ...board.discover.at };
+    const at = { ...doc.discover.at };
     if (!Object.keys(at).length) return;
     const fresh = this.map.cards.map(one => one.card).filter(id => !at[id]);
     if (!fresh.length) return;
@@ -372,7 +377,7 @@ class Discovered {
   }
   /** Moved by hand: kept with the board. */
   moved(card: Card, to: Point): void {
-    board.discover = { ...board.discover, at: { ...this.positions, [card]: to } };
+    doc.discover = { ...doc.discover, at: { ...this.positions, [card]: to } };
   }
 
   /** A call found in the code becomes one the stack records. */
@@ -386,7 +391,7 @@ class Discovered {
       return;
     }
     await board.reload();
-    toasts.show(`${board.nameOf(link.from)} calls ${board.nameOf(link.to)}: kept in the stack.`);
+    toasts.show(`${stack.nameOf(link.from)} calls ${stack.nameOf(link.to)}: kept in the stack.`);
   }
 
   /** The thread open beside the panel: a comment by its id, or a new one on a card or a step. */
@@ -395,7 +400,7 @@ class Discovered {
   commenting = $state(false);
   /** The threads not resolved yet, on a card or on a step. */
   openOn(on: { card: Card } | { step: StepRef }): Comment[] {
-    return (board.feature?.comments ?? []).filter(
+    return (doc.feature?.comments ?? []).filter(
       one =>
         !one.resolved &&
         ('card' in on
@@ -409,17 +414,17 @@ class Discovered {
   /** What a comment is about, in words. */
   about(on: Comment['on']): string {
     return 'card' in on
-      ? board.nameOf(on.card)
-      : `the step ${board.nameOf(on.step.from)} to ${board.nameOf(on.step.to)}${on.step.phase ? ` in ${on.step.phase}` : ''}`;
+      ? stack.nameOf(on.card)
+      : `the step ${stack.nameOf(on.step.from)} to ${stack.nameOf(on.step.to)}${on.step.phase ? ` in ${on.step.phase}` : ''}`;
   }
   /** A team board keeps its threads in the stack, for the team; yours keeps them on this Mac. */
   async #talk(edit: FeatureEdit): Promise<boolean> {
-    const team = !board.own.some(one => one.name === board.name) && board.team.some(one => one.name === board.name);
+    const team = !board.own.some(one => one.name === doc.name) && stack.team.some(one => one.name === doc.name);
     if (!team) {
       this.editFeature(edit);
       return true;
     }
-    const said = await post<{ ok?: true }>('board-comment', { name: board.name, edit });
+    const said = await post<{ ok?: true }>('board-comment', { name: doc.name, edit });
     if ('error' in said) {
       toasts.show(`Could not keep the comment. ${said.error}`, 'warning');
       return false;
@@ -435,12 +440,12 @@ class Discovered {
     const id = `c${Date.now().toString(36)}`;
     if (!(await this.#talk({ comment: { id, on, text, at: new Date().toISOString() } }))) return;
     this.thread = { id };
-    await runs.askComment(board.name ?? '', id, this.about(on), text);
+    await runs.askComment(doc.name ?? '', id, this.about(on), text);
   }
   async reply(id: string, text: string): Promise<void> {
-    const on = board.feature?.comments?.find(one => one.id === id)?.on;
+    const on = doc.feature?.comments?.find(one => one.id === id)?.on;
     if (!on || !(await this.#talk({ reply: { id, by: 'you', text, at: new Date().toISOString() } }))) return;
-    await runs.askComment(board.name ?? '', id, this.about(on), text);
+    await runs.askComment(doc.name ?? '', id, this.about(on), text);
   }
   async resolve(id: string): Promise<void> {
     if (await this.#talk({ resolve: id })) this.thread = null;
@@ -448,7 +453,7 @@ class Discovered {
 
   /** A change to the feature board, made here as `koppler board edit` makes it. */
   editFeature(edit: FeatureEdit): void {
-    board.feature = editFeature(board.feature, edit);
+    doc.feature = editFeature(doc.feature, edit);
   }
   /** A link the feature uses, as the next step of its last phase. */
   addStep(link: Link): void {
@@ -456,7 +461,7 @@ class Discovered {
   }
   /** Accepted: a link the stack does not record yet is recorded first, then the step is the feature's own. */
   async accept(steps: StepRef[]): Promise<void> {
-    const facts = board.facts;
+    const facts = reach.facts;
     if (!facts) return;
     const known = linksOf(facts);
     let recorded = false;
@@ -481,8 +486,8 @@ class Discovered {
   }
   /** Proposed steps, every one. */
   get proposals(): { from: Card; to: Card }[] {
-    return board.feature
-      ? numbered(board.feature)
+    return doc.feature
+      ? numbered(doc.feature)
           .filter(({ step }) => step.proposed)
           .map(({ step }) => ({ from: step.from, to: step.to }))
       : [];
@@ -494,23 +499,23 @@ class Discovered {
   /** The request goes to the agent, which proposes the steps here. */
   async describe(request: string): Promise<void> {
     this.editFeature({ request });
-    await runs.askFeature(board.name ?? 'New feature', request.trim());
+    await runs.askFeature(doc.name ?? 'New feature', request.trim());
   }
 
   /** The picked apps that run here go on the board in Plan; the rest stay deployed and are listed there. */
   /** The run boards the picked apps can go to: yours and the team's, never a feature board. */
   get runBoards(): string[] {
-    return [...new Set([...board.own, ...board.team].filter(one => !one['feature']).map(one => one.name))];
+    return [...new Set([...board.own, ...stack.team].filter(one => !one['feature']).map(one => one.name))];
   }
   /** On a new run board named after the flow, or on the run board `to`. Only apps cross; the rest stay deployed. */
   planRun(to?: string): void {
     const apps = this.picked.filter(card => this.data(card, false).app);
     const leftOut = this.picked.filter(card => !this.data(card, false).app);
-    board.planIn(to, board.feature ? board.name : null);
-    for (const id of apps) board.add(id);
+    board.planIn(to, doc.feature ? doc.name : null);
+    for (const id of apps) placement.add(id);
     // A new run board is laid out along its calls once its cards have their sizes, as Arrange does.
     if (!to) board.opened = 'arrange';
-    board.fromDiscover = { picked: this.picked.length, running: apps, leftOut };
+    modes.fromDiscover = { picked: this.picked.length, running: apps, leftOut };
     this.picked = [];
     board.goEdit();
   }

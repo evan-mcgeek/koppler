@@ -20,6 +20,13 @@
   import { Handle, NodeToolbar, Position, useViewport, type NodeProps } from '@xyflow/svelte';
   import type { Side } from '../../src/core/map/arrange.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { focus } from '../board/focus.svelte.ts';
+  import { infraCards } from '../board/infra/cards.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { FAR_ZOOM, type CardNode } from '../board/types.ts';
   import { wiring } from '../board/wiring.svelte.ts';
   import { runCommand } from '../page/commands.ts';
@@ -43,30 +50,30 @@
     leaving = setTimeout(() => (hovered = false), 250);
   };
   // The bar acts on one app: with several picked, none shows.
-  const several = $derived(board.nodes.filter(node => node.selected).length > 1);
+  const several = $derived(doc.nodes.filter(node => node.selected).length > 1);
   const bar = $derived((hovered || selected) && !several);
   const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
   const viewport = useViewport();
   const far = $derived(viewport.current.zoom < FAR_ZOOM);
   /** The short card: zoomed out, or in the Live view. It shows state, not fields. */
-  const brief = $derived(far || board.live);
+  const brief = $derived(far || modes.live);
   // Short, the card keeps its full width: the board is spaced for that, so neighbours never run into each other.
   let width = $state(0);
   let fullWidth = $state(0);
   $effect(() => {
     if (!brief && width) fullWidth = width;
   });
-  const app = $derived(board.app(id));
+  const app = $derived(stack.app(id));
   /** Its areas, said only while the choice of areas narrows. */
   const areas = $derived(areaNames(id).join(' · '));
   const current = $derived(app?.current || 'current branch');
-  const tunnels = $derived(board.tunnelsOf(id));
-  const queues = $derived(board.queuesOf(id));
+  const tunnels = $derived(reach.tunnelsOf(id));
+  const queues = $derived(reach.queuesOf(id));
   const noQueues = $derived(queues.length > 0 && !data.showQueues);
-  const calls = $derived(board.deployedCalls(id));
+  const calls = $derived(reach.deployedCalls(id));
   /** The lines Koppler changes for its local databases: kept in view while they are changed. */
   const changedLines = $derived(
-    board.databasesOf(id).filter(database => board.databases[database] && board.useOf(id, database)?.change).length,
+    reach.databasesOf(id).filter(database => doc.databases[database] && reach.useOf(id, database)?.change).length,
   );
   /** "Acme Web Portal" reads as "Web Portal" on an Acme card. */
   const short = (name: string) => {
@@ -95,24 +102,24 @@
   let open = $state(false);
   let asked = $state(false);
   /** A side whose one cable sits on the port: the ring stays lit under its end. */
-  const lit = (side: Side) => board.ends.onPort.some(port => port.id === id && port.side === side);
+  const lit = (side: Side) => infraCards.ends.onPort.some(port => port.id === id && port.side === side);
 </script>
 
 <!-- What can be done with the card, in a bar above it while it is pointed at or picked: the title keeps its room. -->
 <!-- eslint-disable @typescript-eslint/no-confusing-void-expression -- {@render} of a snippet returns nothing -->
 {#snippet chips()}
   {#each calls as other (other.id)}
-    {@const onBoard = board.cards.some(node => node.id === other.id)}
+    {@const onBoard = doc.cards.some(node => node.id === other.id)}
     {@const can = onBoard || other.cloned}
     <button
       class="chip"
       type="button"
       disabled={!can}
-      title="{other.name} stays on deployed {board.env.toUpperCase()}.{can
+      title="{other.name} stays on deployed {stack.env.toUpperCase()}.{can
         ? ` Click to ${onBoard ? 'wire it to your local copy' : 'run it locally too and wire it'}.`
         : ' It is not cloned on this Mac.'}"
       onclick={() => {
-        board.callLocally(id, other.id);
+        placement.callLocally(id, other.id);
       }}>{short(other.name)}</button
     >
   {/each}
@@ -122,7 +129,7 @@
   <span
     class="tools nodrag"
     data-card={id}
-    class:reading={board.live}
+    class:reading={modes.live}
     role="toolbar"
     tabindex="-1"
     aria-label="{data.name} actions"
@@ -181,7 +188,7 @@
         <Icon of={Logs} size={14} />Log
       </button>
     {/if}
-    {#each board.commandsOf(id) as [key, command] (key)}
+    {#each reach.commandsOf(id) as [key, command] (key)}
       {@const ask = { app: id, appName: data.name, key, command }}
       <button
         type="button"
@@ -229,7 +236,7 @@
           ? 'Auto-restart is on: Koppler starts it again whenever a file in its clone changes. Click to turn it off.'
           : 'Auto-restart: start it again whenever a file in its clone changes'}
         onclick={() => {
-          board.set(id, { watch: !data.watch });
+          doc.set(id, { watch: !data.watch });
         }}
       >
         Auto-restart
@@ -253,7 +260,7 @@
       aria-label="Show {data.name} in Discover"
       title="Its place in the flow this board came from, or in the whole stack"
       onclick={() => {
-        const flow = board.boardNamed(board.flow ?? undefined);
+        const flow = board.boardNamed(doc.flow ?? undefined);
         openFlow(flow?.['feature'] ? flow : null);
         discovered.picked = [id];
         discovered.last = id;
@@ -275,7 +282,7 @@
       aria-label="Remove {data.name}"
       title="Take off the board"
       onclick={() => {
-        board.remove(id);
+        doc.remove(id);
       }}
     >
       Remove
@@ -286,10 +293,10 @@
 <article
   class="card kind-{data.kind}"
   class:selected
-  class:dimmed={board.dimmed(id)}
+  class:dimmed={focus.dimmed(id)}
   class:short={brief}
   class:far
-  class:reading={board.live}
+  class:reading={modes.live}
   class:drop-ok={wiring.drop?.id === id && wiring.drop.ok}
   class:drop-bad={wiring.drop?.id === id && !wiring.drop.ok}
   class:wiring={!!wiring.draft}
@@ -348,12 +355,12 @@
         name="Calls"
         summary="{String(calls.length)} deployed {calls.length === 1 ? 'app' : 'apps'}"
       >
-        {#snippet tag()}<span class="env" data-env={board.env}>{board.env.toUpperCase()}</span>{/snippet}
+        {#snippet tag()}<span class="env" data-env={stack.env}>{stack.env.toUpperCase()}</span>{/snippet}
         <div class="calls open nodrag nopan">{@render chips()}</div>
       </Fold>
     {/if}
   {/if}
-  {#each board.jobsSharing(id) as shared (shared.card)}
+  {#each reach.jobsSharing(id) as shared (shared.card)}
     {@const said = shared.jobs.map(job => `${job.name} ${job.when}`).join(', ')}
     <button
       class="jobs nodrag"
@@ -417,9 +424,9 @@
       >
     </div>
   {/if}
-  {#if calls.length && brief && !board.live}
+  {#if calls.length && brief && !modes.live}
     <div class="calls nodrag nopan">
-      <span class="calls-label">Calls {board.env.toUpperCase()}</span>
+      <span class="calls-label">Calls {stack.env.toUpperCase()}</span>
       {@render chips()}
     </div>
   {/if}

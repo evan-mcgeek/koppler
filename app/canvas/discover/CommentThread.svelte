@@ -3,12 +3,14 @@
   import X from '@lucide/svelte/icons/x';
   import { numbered } from '../../src/core/boards/feature.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { discovered } from './discover.svelte.ts';
   import { live } from '../board/live.svelte.ts';
 
   let text = $state('');
   const open = $derived(discovered.thread);
-  const comment = $derived(open && 'id' in open ? board.feature?.comments?.find(one => one.id === open.id) : undefined);
+  const comment = $derived(open && 'id' in open ? doc.feature?.comments?.find(one => one.id === open.id) : undefined);
   const on = $derived(comment?.on ?? (open && 'on' in open ? open.on : null));
   /** The agent has your last word and is at work. */
   const looking = $derived(comment?.thread.at(-1)?.by === 'you' && (live.status?.agent?.state ?? 'none') === 'busy');
@@ -18,13 +20,13 @@
       : new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   /** The agent's proposed step, while it still waits to be kept: its number. */
   const waiting = (step: { from: string; to: string; phase?: string }) =>
-    board.feature
-      ? numbered(board.feature).find(
+    doc.feature
+      ? numbered(doc.feature).find(
           one =>
             one.step.proposed &&
             one.step.from === step.from &&
             one.step.to === step.to &&
-            (!step.phase || board.feature?.phases[one.phase]?.name === step.phase),
+            (!step.phase || doc.feature?.phases[one.phase]?.name === step.phase),
         )?.number
       : undefined;
   const close = () => {
@@ -44,7 +46,7 @@
 {#if on}
   <aside class="thread" aria-label="Comment on {discovered.about(on)}">
     <header>
-      <h2>{'card' in on ? board.nameOf(on.card) : discovered.about(on)}</h2>
+      <h2>{'card' in on ? stack.nameOf(on.card) : discovered.about(on)}</h2>
       {#if comment && !board.viewOnly}
         <button class="text" type="button" onclick={() => void discovered.resolve(comment.id)}>Resolve</button>
       {/if}

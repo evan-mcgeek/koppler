@@ -8,7 +8,8 @@
   // value, never read one.
   import Command from '../page/Command.svelte';
   import { SvelteMap } from 'svelte/reactivity';
-  import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { live } from '../board/live.svelte.ts';
 
@@ -32,8 +33,8 @@
   let pop = $state<HTMLDivElement>();
   let open = $state(false);
   const rows = new SvelteMap<string, Row>();
-  const env = $derived(board.env.toUpperCase());
-  const key = (app: string, name: string) => `${app}|${board.env}|${name}`;
+  const env = $derived(stack.env.toUpperCase());
+  const key = (app: string, name: string) => `${app}|${stack.env}|${name}`;
   const row = (app: string, name: string) => rows.get(key(app, name)) ?? {};
   const put = (app: string, name: string, change: Row) => rows.set(key(app, name), { ...row(app, name), ...change });
   /** What was just set or removed here wins over a status taken a moment earlier. */
@@ -42,8 +43,8 @@
     return mine.until && mine.until > Date.now() ? !!mine.stored : !!one.stored;
   };
   const apps = $derived(
-    board.cards
-      .map(node => ({ id: node.id, name: node.data.name, list: live.status?.secrets?.[node.id]?.[board.env] ?? [] }))
+    doc.cards
+      .map(node => ({ id: node.id, name: node.data.name, list: live.status?.secrets?.[node.id]?.[stack.env] ?? [] }))
       .filter(app => app.list.length),
   );
   const always = (one: Credential) => !one.when || /^always\b/i.test(one.when.trim());
@@ -75,7 +76,7 @@
     ev.preventDefault();
     const input = (ev.currentTarget as HTMLFormElement).querySelector('input');
     if (!input?.value.trim()) return;
-    const said = await post('secret', { app, env: board.env, name, value: input.value });
+    const said = await post('secret', { app, env: stack.env, name, value: input.value });
     input.value = '';
     const error = 'error' in said ? said.error : '';
     put(app, name, { form: !!error, tested: false, ok: !error, message: error });
@@ -83,7 +84,7 @@
   };
   const test = async (app: string, name: string) => {
     put(app, name, { message: 'Testing…', tested: false });
-    const said = await post<{ ok?: boolean; message?: string }>('secret-test', { app, env: board.env, name });
+    const said = await post<{ ok?: boolean; message?: string }>('secret-test', { app, env: stack.env, name });
     if ('error' in said) {
       put(app, name, { message: said.error, ok: false });
       return;
@@ -97,7 +98,7 @@
     });
   };
   const remove = async (app: string, name: string) => {
-    const said = await post('secret-remove', { app, env: board.env, name });
+    const said = await post('secret-remove', { app, env: stack.env, name });
     const error = 'error' in said ? said.error : '';
     put(app, name, { tested: false, ok: !error, message: error });
     if (!error) put(app, name, { stored: false, until: Date.now() + 8000 });

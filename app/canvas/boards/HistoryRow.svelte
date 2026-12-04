@@ -4,7 +4,7 @@
   import Icon from '../page/Icon.svelte';
   import Pin from '@lucide/svelte/icons/pin';
   import PinOff from '@lucide/svelte/icons/pin-off';
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { logs } from '../run/logs.svelte.ts';
   import type { Run } from '../board/live.svelte.ts';
@@ -28,7 +28,7 @@
     'stop-all': 'Everything stopped, changes kept',
     'canvas-closed': 'Canvas closed',
   };
-  const name = board.nameOf;
+  const name = stack.nameOf;
   const time = $derived.by(() => {
     const date = new Date(run.at ?? '');
     const today = date.toDateString() === new Date().toDateString();

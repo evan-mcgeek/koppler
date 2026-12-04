@@ -27,6 +27,10 @@
   import { areaNames, chosen } from '../board/areas.svelte.ts';
   import { isLight, appearance } from '../settings/appearance.svelte.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { AREAS, CARD, discovered, linkKey, type LeanData } from './discover.svelte.ts';
   import FeaturePanel from './FeaturePanel.svelte';
   import CommentThread from './CommentThread.svelte';
@@ -97,7 +101,7 @@
   });
   /** A phase picked: the cards of its steps; the rest dim. */
   const inPhase = $derived.by(() => {
-    const phase = discovered.shownPhase === null ? undefined : board.feature?.phases[discovered.shownPhase];
+    const phase = discovered.shownPhase === null ? undefined : doc.feature?.phases[discovered.shownPhase];
     return phase ? new Set(phase.steps.flatMap(step => discovered.endsOf(step))) : null;
   });
   /** Walking through the steps: the two cards of the step on screen; the rest dim. */
@@ -198,7 +202,7 @@
           step,
           middle,
           // On a feature board its steps are drawn in ink and every other link drawn back.
-          board: board.feature ? !!step : onBoard.has(link.from) && onBoard.has(link.to),
+          board: doc.feature ? !!step : onBoard.has(link.from) && onBoard.has(link.to),
           found: link.sure === 'found' || !!step?.step.proposed,
           through: !!link.through,
           unsourced: !!link.unsourced && !step,
@@ -220,7 +224,7 @@
   let nameWidths = $state<Record<number, number>>({});
   const phases = $derived.by(() => {
     const taken: Record<Card, number> = {};
-    return (board.feature?.phases ?? []).flatMap((phase, at) => {
+    return (doc.feature?.phases ?? []).flatMap((phase, at) => {
       const first = phase.steps[0];
       const from = first && discovered.endsOf(first)[0];
       const where = from && box(from);
@@ -237,8 +241,8 @@
   const name = (card: Card) => discovered.data(card, false).name;
   /** Where a call is in the caller's clone, as a link the editor opens. */
   const editorLink = (link: Link) => {
-    const at = board.facts && sourceOf(board.facts, link);
-    const clone = board.app(link.from)?.path;
+    const at = reach.facts && sourceOf(reach.facts, link);
+    const clone = stack.app(link.from)?.path;
     return at && clone ? `vscode://file${encodeURI(`${clone}/${at.file}`)}${at.line ? `:${String(at.line)}` : ''}` : '';
   };
   const tag = (card: Card) => discovered.data(card, false).tag;
@@ -248,13 +252,13 @@
     if (!card) return [];
     // Its links to apps the chosen areas leave out are listed too, after the rest.
     const outside = new Set(map.cards.find(one => one.card === card)?.outside);
-    const hidden = board.facts
-      ? linksOf(board.facts).filter(link => outside.has(link.from === card ? link.to : link.from))
+    const hidden = reach.facts
+      ? linksOf(reach.facts).filter(link => outside.has(link.from === card ? link.to : link.from))
       : [];
     // On a feature board, every link the stack has for it, so any can be added as a step.
     const rest =
-      board.feature && board.facts
-        ? linksOf(board.facts).filter(
+      doc.feature && reach.facts
+        ? linksOf(reach.facts).filter(
             link =>
               (link.from === card || link.to === card) &&
               !map.links.some(one => one.from === link.from && one.to === link.to && one.kind === link.kind),
@@ -268,7 +272,7 @@
     const out = (kind: Link['kind']) => (link: Link) => link.kind === kind && link.from === card;
     const queue = card.startsWith('queue:');
     const database = card.startsWith('database:');
-    const resource = card.startsWith('resource:') ? board.facts?.resources?.[card.slice(9)] : undefined;
+    const resource = card.startsWith('resource:') ? reach.facts?.resources?.[card.slice(9)] : undefined;
     const bucket = (link: Link) => link.kind === 'bucket' && (link.from === card || link.to === card);
     const away = (link: Link) => (link.from === card ? link.to : link.from);
     if (resource)
@@ -307,10 +311,10 @@
   /** A Step Functions card's steps, listed in its panel. */
   const lastSteps = $derived.by(() => {
     const card = discovered.last;
-    const resource = card?.startsWith('resource:') ? board.facts?.resources?.[card.slice(9)] : undefined;
+    const resource = card?.startsWith('resource:') ? reach.facts?.resources?.[card.slice(9)] : undefined;
     return resource?.type === 'sfn' ? (resource.steps ?? []) : undefined;
   });
-  const lastApp = $derived(discovered.last ? board.app(discovered.last) : undefined);
+  const lastApp = $derived(discovered.last ? stack.app(discovered.last) : undefined);
   /** What the picked card's own face says; on the whole stack the card shows only its name and kind. */
   const lastData = $derived(discovered.last ? discovered.data(discovered.last, false) : null);
   const lastEdited = $derived(lastData?.edited ?? null);
@@ -319,7 +323,7 @@
     discovered.last
       ? [
           ...new Set(
-            (board.facts ? linksOf(board.facts) : [])
+            (reach.facts ? linksOf(reach.facts) : [])
               .filter(link => link.kind === 'call' && link.to === discovered.last)
               .map(link => name(link.from)),
           ),
@@ -328,14 +332,14 @@
   );
   const list = (names: string[]) =>
     names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${String(names.at(-1))}` : (names[0] ?? '');
-  const lastStack = $derived(discovered.last ? board.facts?.apps[discovered.last] : undefined);
+  const lastStack = $derived(discovered.last ? reach.facts?.apps[discovered.last] : undefined);
   /** Where the picked app's deployed one answers, on the environment Discover reads. */
   const lastHost = $derived.by(() => {
     const envs = lastStack?.envs as Record<string, { deployedUrl?: string }> | undefined;
-    return envs?.[board.env]?.deployedUrl ?? lastStack?.deployedUrl ?? '';
+    return envs?.[stack.env]?.deployedUrl ?? lastStack?.deployedUrl ?? '';
   });
   const hiding = $derived(discovered.hiding);
-  const chosenNames = $derived(chosen.ids.map(id => board.areas[id]?.name ?? id));
+  const chosenNames = $derived(chosen.ids.map(id => stack.areas[id]?.name ?? id));
   /** Brings a card to the middle of the map and picks it. */
   const show = (card: Card) => {
     discovered.picked = [card];
@@ -455,13 +459,13 @@
       board.goLive();
     } else if (key === 'f') void fit();
     else if (key === 'p') void presentMap();
-    else if (board.feature && (key === 'arrowright' || key === 'arrowleft')) {
+    else if (doc.feature && (key === 'arrowright' || key === 'arrowleft')) {
       ev.preventDefault();
       discovered.walk(key === 'arrowright' ? 1 : -1);
     } else if (key === 'escape') {
       if (discovered.commenting) discovered.commenting = false;
       else if (discovered.current) discovered.step = null;
-      else if (board.present) void presentMap();
+      else if (modes.present) void presentMap();
       else pick([]);
     }
   };
@@ -469,7 +473,7 @@
   const runnable = $derived(discovered.picked.filter(card => discovered.data(card, false).app));
   const notCloned = $derived(
     discovered.picked.filter(
-      card => !card.includes(':') && !board.facts?.apps[card]?.outside && !runnable.includes(card),
+      card => !card.includes(':') && !reach.facts?.apps[card]?.outside && !runnable.includes(card),
     ),
   );
 </script>
@@ -492,8 +496,8 @@
 
 <div class="discover">
   <!-- On the left: a feature board's steps, else the home of the whole stack and the feature boards. -->
-  {#if !board.present}
-    {#if board.feature && shown}<FeaturePanel feature={board.feature} />{:else}<DiscoverHome />{/if}
+  {#if !modes.present}
+    {#if doc.feature && shown}<FeaturePanel feature={doc.feature} />{:else}<DiscoverHome />{/if}
   {/if}
   <div
     class="map"
@@ -501,7 +505,7 @@
     aria-label="Discover map"
     data-moving={moving > 0 || undefined}
   >
-    {#if !shown && board.feature}
+    {#if !shown && doc.feature}
       <FeatureStart />
     {:else if !shown}
       <div class="empty" role="status">
@@ -742,10 +746,10 @@
       {/if}
 
       <div class="legend" aria-label="Legend">
-        {#if board.feature}
-          <span class="lit" title="Used by {board.name}"
+        {#if doc.feature}
+          <span class="lit" title="Used by {doc.name}"
             ><svg width="28" height="8" aria-hidden="true"><path d="M0 4H28" /></svg><span class="cut"
-              >Used by {board.name}</span
+              >Used by {doc.name}</span
             ></span
           >
         {/if}
@@ -764,7 +768,7 @@
         {#if map.links.some(link => link.through)}<span
             ><svg width="28" height="8" aria-hidden="true"><path d="M0 4H28" class="dots" /></svg>Through hidden cards</span
           >{/if}
-        {#if board.feature}<span class="dim"
+        {#if doc.feature}<span class="dim"
             ><svg width="28" height="8" aria-hidden="true"><path d="M0 4H28" /></svg>Other links</span
           >{/if}
       </div>
@@ -899,10 +903,10 @@
             }}
           >
             <strong>Plan a run with {runnable.length} {runnable.length === 1 ? 'app' : 'apps'}</strong>
-            <p>{board.feature ? `From the ${board.name ?? ''} flow. ` : ''}The rest stay deployed.</p>
+            <p>{doc.feature ? `From the ${doc.name ?? ''} flow. ` : ''}The rest stay deployed.</p>
             <label class="choice"
-              ><input type="radio" name="plan-to" value="new" bind:group={target} />New run board{#if board.feature}<span
-                  class="named">{board.name} run</span
+              ><input type="radio" name="plan-to" value="new" bind:group={target} />New run board{#if doc.feature}<span
+                  class="named">{doc.name} run</span
                 >{/if}</label
             >
             {#if discovered.runBoards.length}
@@ -973,7 +977,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
                 : ''}</span
             >{/if}{:else if lastStack && !lastStack.outside && !board.viewOnly}<span class="where">On GitHub</span>{/if}
         {#if lastStack?.slug}<span class="slug">{lastStack.slug}</span>{/if}
-        {#if lastHost}<span class="slug host" title="Where the deployed one answers on {board.env.toUpperCase()}"
+        {#if lastHost}<span class="slug host" title="Where the deployed one answers on {stack.env.toUpperCase()}"
             >{lastHost}</span
           >{/if}
         {#if lastEdited}<span class="edited">{lastEdited.says}</span>{/if}
@@ -1004,7 +1008,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
                     <span class="source">{link.sure === 'found' ? 'Code' : 'Stack'}</span>
                   {/if}
                 </span>
-                {#if board.feature}
+                {#if doc.feature}
                   {@const step = discovered.stepOf(link)}
                   {@const numbers = discovered.stepsOf(link).map(one => one.number)}
                   <span class="detail">
@@ -1054,7 +1058,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
             <div class="step">
               <span class="at">{at + 1}</span>
               <span
-                >{step.name}{#if step.calls && board.facts?.apps[step.calls]}
+                >{step.name}{#if step.calls && reach.facts?.apps[step.calls]}
                   {@const calls = step.calls}<span class="calls"
                     >Calls <button
                       class="name"

@@ -4,7 +4,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { CATEGORIES, countsOf } from '../../src/core/map/categories.ts';
   import Icon from '../page/Icon.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
   import { hidden } from './shown.svelte.ts';
 
   const id = $props.id();
@@ -12,7 +12,7 @@
   let list = $state<HTMLDivElement>();
   let open = $state(false);
   const TYPES: Record<string, string> = { kafka: 'Kafka', sqs: 'SQS', sns: 'SNS', eventbridge: 'EventBridge' };
-  const counts = $derived(board.facts ? countsOf(board.facts) : {});
+  const counts = $derived(reach.facts ? countsOf(reach.facts) : {});
   /** The categories the stack has, and under Queues each queue type when there is more than one. */
   const rows = $derived(
     CATEGORIES.filter(one => counts[one.id]).flatMap(one => {

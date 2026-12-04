@@ -3,10 +3,10 @@
   import X from '@lucide/svelte/icons/x';
   import CardFields from './CardFields.svelte';
   import Icon from '../page/Icon.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { focus } from '../board/focus.svelte.ts';
   import { CARD_PANEL } from '../board/types.ts';
 
-  const card = $derived(board.panelCard);
+  const card = $derived(focus.panelCard);
 </script>
 
 {#if card}
@@ -20,7 +20,7 @@
         aria-label="Close"
         title="Close: deselects the card"
         onclick={() => {
-          board.pick('');
+          focus.pick('');
         }}><Icon of={X} size={14} /></button
       >
     </header>

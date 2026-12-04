@@ -6,6 +6,8 @@
   import { appearance, SCHEMES, type Scheme } from '../settings/appearance.svelte.ts';
   import BarMenu from '../page/BarMenu.svelte';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
   import Discover from '../discover/Discover.svelte';
   import { discovered } from '../discover/discover.svelte.ts';
   import Mark from '../page/Mark.svelte';
@@ -21,14 +23,14 @@
   /** Another flow on screen, with nothing of the last one picked. */
   const show = (name: string) => {
     const next = data.boards.find(one => one.name === name);
-    if (!next || next.name === board.name) return;
+    if (!next || next.name === doc.name) return;
     discovered.step = null;
     discovered.phase = null;
     discovered.picked = [];
     discovered.last = null;
     discovered.thread = null;
     board.openBoard(next);
-    board.discovering = true;
+    modes.setDiscovering(true);
   };
 </script>
 
@@ -47,10 +49,10 @@
         run: () => {
           show(one.name);
         },
-      }))}><span class="flow">{board.name}</span></BarMenu
+      }))}><span class="flow">{doc.name}</span></BarMenu
     >
   {:else}
-    <span class="flow">{board.name}</span>
+    <span class="flow">{doc.name}</span>
   {/if}
   <span class="only">View only</span>
   <span class="when">{data.env ? `${data.env.toUpperCase()} · ` : ''}{day}</span>

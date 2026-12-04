@@ -4,7 +4,9 @@
   import type { NodeProps } from '@xyflow/svelte';
   import Icon from '../page/Icon.svelte';
   import InfraCard from './InfraCard.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { infraCards } from '../board/infra/cards.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
+  import { view } from '../board/view.svelte.ts';
   import { type DatabaseNode } from '../board/types.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
   import { live } from '../board/live.svelte.ts';
@@ -13,13 +15,13 @@
   import { addressText, localDatabases } from '../run/local-databases.svelte.ts';
 
   const { id, data, selected }: NodeProps<DatabaseNode> = $props();
-  const env = $derived(board.env.toUpperCase());
+  const env = $derived(stack.env.toUpperCase());
   const kind = $derived(data.kind ? data.kind.charAt(0) + data.kind.slice(1).toLowerCase() : 'database');
   const at = $derived(localDatabases.addresses[data.database]);
   const answer = $derived(localDatabases.answers[data.database]);
   const port = $derived(data.through.split(':').at(-1) ?? '');
   const tunnel = $derived(data.through ? live.tunnel(port, data.apps) : undefined);
-  const prod = $derived(board.protected && !data.local);
+  const prod = $derived(stack.protected && !data.local);
   void localDatabases.load().then(() => {
     if (data.local) void localDatabases.test(data.database);
   });
@@ -41,7 +43,7 @@
     asking = true;
     // Its form opens under the card: brought into view once drawn, so its buttons are never under the toolbar.
     void tick().then(() => {
-      board.show(id);
+      view.show(id);
     });
   };
   const typed = () => ({ host: host.trim(), port: Number(portText), ...(name.trim() && { database: name.trim() }) });
@@ -57,28 +59,28 @@
       return;
     }
     asking = false;
-    board.setDatabase(data.database, true);
+    infraCards.setDatabase(data.database, true);
     void localDatabases.test(data.database);
   };
   // While it asks, the switch stays where it was.
   const pick = (ev: Event, local: boolean) => {
     if (local === data.local) return;
-    if ((local && !at) || (!local && board.protected))
+    if ((local && !at) || (!local && stack.protected))
       for (const input of (ev.currentTarget as HTMLElement).closest('.seg')?.querySelectorAll('input') ?? [])
         input.checked = (input.value === 'local') === data.local;
     if (local && !at) ask();
     else if (local) {
-      board.setDatabase(data.database, true);
+      infraCards.setDatabase(data.database, true);
       void localDatabases.test(data.database);
-    } else if (board.protected) guarding = true;
-    else board.setDatabase(data.database, false);
+    } else if (stack.protected) guarding = true;
+    else infraCards.setDatabase(data.database, false);
   };
   const reconnect = async () => {
     const done = await post<{ ok: true }>('restart-tunnel', { port: Number(port) });
     if ('error' in done) toasts.show(done.error, 'warning');
     else toasts.show(`The tunnel to ${data.name} started again.`);
   };
-  const users = $derived(data.apps.map(app => board.nameOf(app)).join(' and '));
+  const users = $derived(data.apps.map(app => stack.nameOf(app)).join(' and '));
   /** The state line: a light and words, then what to do. */
   const line = $derived.by((): { light: string; said: string; then: string; act?: [string, () => void] } => {
     if (data.local) {
@@ -225,7 +227,7 @@
         type="button"
         onclick={() => {
           guarding = false;
-          board.setDatabase(data.database, false);
+          infraCards.setDatabase(data.database, false);
         }}>Use PROD database</button
       >
     </footer>

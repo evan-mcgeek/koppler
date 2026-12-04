@@ -2,7 +2,7 @@
 // the cards of the board on screen.
 import type { BoardInput } from '../../src/core/run/plan.ts';
 import type { BoardEdit, StoredPreset } from '../../src/core/boards/presets.ts';
-import { board } from './board.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 
 export interface Step {
   label: string;
@@ -233,8 +233,8 @@ class Live {
    */
   sent(id: string): boolean {
     const { live, progress } = this.status ?? {};
-    const here = !live?.env || live.env === board.env;
-    return (!!live?.nodes?.[id] && here) || (!!progress?.apps?.includes(id) && progress.env === board.env);
+    const here = !live?.env || live.env === stack.env;
+    return (!!live?.nodes?.[id] && here) || (!!progress?.apps?.includes(id) && progress.env === stack.env);
   }
   #info(id: string): AppStatus | undefined {
     return this.sent(id) ? this.status?.apps?.[id] : undefined;
@@ -255,7 +255,7 @@ class Live {
     const info = this.#info(id);
     if (info?.state) return info.state;
     if (!this.sent(id) || this.up(id)) return null;
-    const missing = (this.status?.secrets?.[id]?.[board.env] ?? []).filter(one => !one.stored).map(one => one.name);
+    const missing = (this.status?.secrets?.[id]?.[stack.env] ?? []).filter(one => !one.stored).map(one => one.name);
     return missing.length ? { state: 'secret-missing', detail: missing.join(', ') } : null;
   }
   /** That state in a sentence; nothing while it runs. */

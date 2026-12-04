@@ -1,6 +1,6 @@
 <script lang="ts">
   import ReviewControls from './ReviewControls.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { runs } from './run.svelte.ts';
 
   let dialog: HTMLDialogElement | undefined = $state();
@@ -13,7 +13,7 @@
 
 <dialog
   bind:this={dialog}
-  class:prod={review?.prod && board.protected}
+  class:prod={review?.prod && stack.protected}
   aria-labelledby="review-title"
   onclose={() => {
     // Escape closed it. A close that arrives after the next review opened is the previous one's: left alone.
@@ -21,8 +21,8 @@
   }}
 >
   {#if review}
-    {#if review.prod && board.protected}
-      <p class="stripes" aria-hidden="true">{board.env.toUpperCase()} · production data and customers</p>
+    {#if review.prod && stack.protected}
+      <p class="stripes" aria-hidden="true">{stack.env.toUpperCase()} · production data and customers</p>
     {/if}
     <p class="kicker" aria-hidden="true">Review first</p>
     <h2 id="review-title">{review.title}</h2>

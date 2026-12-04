@@ -23,6 +23,16 @@
   import Queue from './Queue.svelte';
   import Tunnel from './Tunnel.svelte';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { drag } from '../board/layout/drag.svelte.ts';
+  import { focus } from '../board/focus.svelte.ts';
+  import { infraPlan } from '../board/infra/plan.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
+  import { placement } from '../board/layout/placement.svelte.ts';
+  import { arrange } from '../board/layout/arrange.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
+  import { view } from '../board/view.svelte.ts';
   import { CARD_PANEL, FAR_ZOOM, type CardNode, type InfraNode } from '../board/types.ts';
   import { stacks } from '../stacks/stacks.svelte.ts';
   import { wiring } from '../board/wiring.svelte.ts';
@@ -34,18 +44,18 @@
   import { runs } from '../run/run.svelte.ts';
 
   const flow = useSvelteFlow();
-  board.toFlow = at => flow.screenToFlowPosition(at, { snapToGrid: false });
-  board.zoom = () => flow.getZoom();
+  view.toFlow = at => flow.screenToFlowPosition(at, { snapToGrid: false });
+  view.zoom = () => flow.getZoom();
   const viewport = useViewport();
   // The card panel takes its room from the board's right. Opened on a card it would cover, picked with a click, the
   // board slides left as far, and back when it closes; otherwise, and for a card moved by hand, the board stays. The
   // view saved is the one without the slide.
   let shift = 0;
   let pressed: { x: number; y: number } | null = null;
-  const panelId = $derived(board.panelCard?.id);
+  const panelId = $derived(focus.panelCard?.id);
   const slide = (moved: boolean) => {
     const { x, y, zoom } = flow.getViewport();
-    const id = board.panelCard?.id;
+    const id = focus.panelCard?.id;
     if (!id) {
       if (shift) void flow.setViewport({ x: x + shift, y, zoom });
       shift = 0;
@@ -53,7 +63,7 @@
     }
     if (shift || moved) return;
     const box = area?.querySelector(`.svelte-flow__node[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
-    if (!box || box.right <= board.area().right) return;
+    if (!box || box.right <= view.area().right) return;
     void flow.setViewport({ x: x - CARD_PANEL, y, zoom });
     shift = CARD_PANEL;
   };
@@ -77,10 +87,10 @@
       });
   });
   let area: HTMLElement | undefined = $state();
-  board.area = () => area?.getBoundingClientRect() ?? new DOMRect();
+  view.area = () => area?.getBoundingClientRect() ?? new DOMRect();
   // Brings a card to the middle of the board, at the zoom the board is at, and picks it.
-  board.show = id => {
-    board.pick(id);
+  view.show = id => {
+    focus.pick(id);
     const zoom = flow.getZoom();
     void flow.fitView({ nodes: [{ id }], minZoom: zoom, maxZoom: zoom, duration: 200 });
   };
@@ -88,7 +98,7 @@
 
   /** For an empty board: the six boards opened last, then the rest in the order they are kept. */
   const lately = $derived(
-    [...board.team.map(preset => ({ preset, team: true })), ...board.own.map(preset => ({ preset, team: false }))]
+    [...stack.team.map(preset => ({ preset, team: true })), ...board.own.map(preset => ({ preset, team: false }))]
       .map((one, index) => ({
         ...one,
         index,
@@ -121,9 +131,9 @@
     if (document.querySelector('dialog[open], :popover-open')) return;
     const key = ev.key.toLowerCase();
     if (ev.metaKey || ev.ctrlKey) {
-      if (key === 'a' && !board.live) {
+      if (key === 'a' && !modes.live) {
         ev.preventDefault();
-        board.selectAll();
+        focus.selectAll();
         return;
       }
       if (key !== 'z') return;
@@ -132,27 +142,32 @@
       else undo.undo();
     } else if (key === 'f') void fit();
     else if (key === 'p') void presentBoard();
-    else if (key === 'escape' && board.present) void presentBoard();
+    else if (key === 'escape' && modes.present) void presentBoard();
     else if (key === 'd') board.toDoor('discover');
     else if (key === 'e') board.goEdit();
     else if (key === 'l' && live.running) board.goLive();
   };
   // The board opens where it was left; one that was never placed is fitted to the window. An empty one is not: the
   // fit would wait for the first card added and then move the view under the next ones.
-  const start = board.view
-    ? { initialViewport: board.view }
-    : board.nodes.length
+  const start = view.place
+    ? { initialViewport: view.place }
+    : doc.nodes.length
       ? { fitView: true, fitViewOptions: FIT }
       : {};
   // A board left where none of its cards shows is brought back into view, once its cards have their sizes.
   let checked = false;
   $effect(() => {
-    if (checked || !board.nodes.length || board.boxes.size < board.nodes.length) return;
+    if (checked || !doc.nodes.length || view.boxes.size < doc.nodes.length) return;
     checked = true;
-    const view = board.area();
+    const windowBox = view.area();
     const shown = [...(area?.querySelectorAll('.svelte-flow__node') ?? [])].some(card => {
       const box = card.getBoundingClientRect();
-      return box.right > view.left && box.left < view.right && box.bottom > view.top && box.top < view.bottom;
+      return (
+        box.right > windowBox.left &&
+        box.left < windowBox.right &&
+        box.bottom > windowBox.top &&
+        box.top < windowBox.bottom
+      );
     });
     if (!shown) void fit(0);
   });
@@ -176,9 +191,9 @@
     return { d: cablePath(from, fromSide, to, toSide), end: to };
   };
   const links = $derived(
-    board.links.flatMap(({ from, to, tunnel }) => {
-      const app = board.boxes.get(from);
-      const card = board.infraBoxes.get(to);
+    infraPlan.links.flatMap(({ from, to, tunnel }) => {
+      const app = view.boxes.get(from);
+      const card = view.infraBoxes.get(to);
       if (!app || !card) return [];
       const payload = { app: from, host: tunnel.bind, port: tunnel.port, original: tunnel.original };
       return [
@@ -195,13 +210,13 @@
       ];
     }),
   );
-  const name = board.nameOf;
+  const name = stack.nameOf;
   /** Any card's name: an app's, or a queue's or a database's by its card key. */
   const cardName = (key: string) =>
     key.startsWith('queue:')
-      ? board.queueName(key.slice(6))
+      ? reach.queueName(key.slice(6))
       : key.startsWith('database:')
-        ? board.databaseName(key.slice(9))
+        ? reach.databaseName(key.slice(9))
         : name(key);
   /** The menu a right click on a line to a tunnel or a database opens: show or hide the tunnel for that app. */
   let lineMenu = $state<{ x: number; y: number; app: string; host: string; show: boolean } | null>(null);
@@ -220,7 +235,7 @@
         : `Not tested yet. Click to test that ${what}.`;
   /** Every cable and tunnel link that can be tested, with the apps that have to answer first. */
   const jobs = $derived<Job[]>([
-    ...board.edges.map(({ id, source, target }) => ({
+    ...doc.edges.map(({ id, source, target }) => ({
       key: id,
       apps: [source, target],
       payload: { from: source, to: target },
@@ -229,8 +244,8 @@
   ]);
   /** A message link or a database line, between the sides of its two cards that face each other. */
   const flows = $derived(
-    board.flows.flatMap(({ from, to, queue, database, via }) => {
-      const box = (key: string) => board.boxes.get(key) ?? board.infraBoxes.get(key);
+    infraPlan.flows.flatMap(({ from, to, queue, database, via }) => {
+      const box = (key: string) => view.boxes.get(key) ?? view.infraBoxes.get(key);
       const [a, b] = [box(from), box(to)];
       if (!a || !b) return [];
       const facingSides = facing(a, b);
@@ -238,12 +253,12 @@
       let { sides } = facingSides;
       // An app's side with its tunnel and queue cards is left to them: a link from elsewhere leaves sideways
       // instead. A card of the app's own stack is joined on whichever side it sits, as it is moved around the app.
-      const own = board.ledBy(from).includes(to) || board.ledBy(to).includes(from);
+      const own = infraPlan.ledBy(from).includes(to) || infraPlan.ledBy(to).includes(from);
       const taken = (key: string, side: Side) =>
-        board.boxes.has(key) && !!board.ledBy(key).length && board.infraSide(key) === side;
+        view.boxes.has(key) && !!infraPlan.ledBy(key).length && infraPlan.infraSide(key) === side;
       if (!own && (taken(from, sides[0]) || taken(to, sides[1]))) sides = level;
       // A database's line leaves its tunnel card from the database's own row, on the right unless it lies to the left.
-      const row = database ? board.rowY[from]?.[database] : undefined;
+      const row = database ? infraPlan.rowY[from]?.[database] : undefined;
       if (row !== undefined)
         sides = [
           b.x + b.w < a.x ? 'left' : 'right',
@@ -251,9 +266,9 @@
           b.x > a.x + a.w ? 'left' : b.x + b.w < a.x ? 'right' : 'right',
         ];
       // A line never runs behind another card: it goes round them (a tunnel's row line keeps to its row).
-      const others = [...board.boxes, ...board.infraBoxes].filter(([key]) => key !== from && key !== to);
+      const others = [...view.boxes, ...view.infraBoxes].filter(([key]) => key !== from && key !== to);
       const path =
-        row === undefined && (!database || board.boxes.has(from))
+        row === undefined && (!database || view.boxes.has(from))
           ? around(a, b, {
               sides,
               others: others.map(([, box]) => box),
@@ -294,16 +309,15 @@
           says: host ? `${cardName(to)}, through the tunnel to ${host}` : `${cardName(who)} ${verb} ${cardName(what)}`,
           middle,
           // A line straight from an app to a deployed database: its tunnel can be shown again from it.
-          tunnel:
-            database && !board.databases[database] && board.boxes.has(from) ? board.tunnelOf(database) : undefined,
+          tunnel: database && !doc.databases[database] && view.boxes.has(from) ? reach.tunnelOf(database) : undefined,
           d: path.d,
           start,
           end,
           kind: queue
-            ? board.queues[queue] === 'local'
+            ? doc.queues[queue] === 'local'
               ? 'msg local'
               : 'msg'
-            : database && board.databases[database]
+            : database && doc.databases[database]
               ? 'db local'
               : row === undefined
                 ? 'db'
@@ -324,13 +338,11 @@
     }),
   );
   // The flow draws a picked card over the rest, and else the later ones over the earlier ones.
-  const above = $derived(
-    new Map(board.nodes.map((node, at) => [node.id, (node.selected ? board.nodes.length : 0) + at])),
-  );
+  const above = $derived(new Map(doc.nodes.map((node, at) => [node.id, (node.selected ? doc.nodes.length : 0) + at])));
   /** Whether a card that is drawn over this card's end sits on it: then the end is hidden with the card under. */
   const covered = (at: { x: number; y: number }, owner: string): boolean => {
     const mine = above.get(owner) ?? 0;
-    return [...board.boxes].some(
+    return [...view.boxes].some(
       ([id, box]) =>
         id !== owner &&
         (above.get(id) ?? 0) > mine &&
@@ -341,7 +353,7 @@
     );
   };
   $effect(() => {
-    board.brief = viewport.current.zoom < FAR_ZOOM || board.live;
+    view.brief = viewport.current.zoom < FAR_ZOOM || modes.live;
   });
   // The board alone, full screen where the browser allows it, fitted once the rest of the page has gone.
   const presentBoard = () => present(fit);
@@ -362,23 +374,23 @@
       return getViewportForBounds(bounds, area?.clientWidth ?? 0, area?.clientHeight ?? 0, 0.2, maxZoom, FIT.padding);
     };
     const inFull = () => [
-      ...board.nodes.map(node => ({ ...node.position, ...(full[node.id] ?? board.boxes.get(node.id) ?? CARD) })),
-      ...board.infra.map(card => ({ ...card.position, ...(board.infraBoxes.get(card.id) ?? CARD) })),
+      ...doc.nodes.map(node => ({ ...node.position, ...(full[node.id] ?? view.boxes.get(node.id) ?? CARD) })),
+      ...doc.infra.map(card => ({ ...card.position, ...(view.infraBoxes.get(card.id) ?? CARD) })),
     ];
-    const drawn = () => [...board.boxes.values(), ...board.infraBoxes.values()];
+    const drawn = () => [...view.boxes.values(), ...view.infraBoxes.values()];
     // Zoomed in, the cards turn full a few frames later: wait until their sizes hold.
     const untilSizesSettle = async () => {
-      const sizes = () => JSON.stringify([...board.boxes.values(), ...board.infraBoxes.values()]);
+      const sizes = () => JSON.stringify([...view.boxes.values(), ...view.infraBoxes.values()]);
       let last = '';
       let held = 0;
       for (let wait = 0; wait < MAX_FRAMES && held < STEADY_FRAMES; wait++) {
         await frame();
         const now = sizes();
-        held = now === last && !board.brief ? held + 1 : 0;
+        held = now === last && !view.brief ? held + 1 : 0;
         last = now;
       }
     };
-    if (!area || !board.nodes.length) return;
+    if (!area || !doc.nodes.length) return;
     for (let tries = 0; tries < 2; tries++) {
       const close = viewFor(inFull(), FIT.maxZoom);
       if (close.zoom < FAR_ZOOM) break;
@@ -391,7 +403,7 @@
         return;
       }
     }
-    if (!board.brief) {
+    if (!view.brief) {
       await flow.setViewport(viewFor(inFull(), FIT.maxZoom), { duration: 0 });
       await frame();
       await frame();
@@ -402,36 +414,36 @@
   // Each card's size in full, as Edit draws it close up: the board is laid out for that, in Live too.
   const full: Record<string, { w: number; h: number } | undefined> = {};
   $effect(() => {
-    if (viewport.current.zoom < FAR_ZOOM || board.live) return;
-    for (const [id, { w, h }] of board.boxes) full[id] = { w, h };
-    const heights = Object.fromEntries([...board.boxes].map(([id, box]) => [id, Math.round(box.h)]));
-    if (Object.entries(heights).some(([id, h]) => board.fullHeights[id] !== h))
-      untrack(() => (board.fullHeights = { ...board.fullHeights, ...heights }));
+    if (viewport.current.zoom < FAR_ZOOM || modes.live) return;
+    for (const [id, { w, h }] of view.boxes) full[id] = { w, h };
+    const heights = Object.fromEntries([...view.boxes].map(([id, box]) => [id, Math.round(box.h)]));
+    if (Object.entries(heights).some(([id, h]) => view.fullHeights[id] !== h))
+      untrack(() => (view.fullHeights = { ...view.fullHeights, ...heights }));
   });
-  const arrange = async () => {
+  const rearrange = async () => {
     // Cards are placed by their full size, so the layout is the same whatever the zoom or the view; pressing again
     // goes on to the next layout.
     // In Edit, a card never seen in full brings the board in close first, to be measured.
-    if (!board.live && viewport.current.zoom < FAR_ZOOM && !board.nodes.every(node => full[node.id])) {
+    if (!modes.live && viewport.current.zoom < FAR_ZOOM && !doc.nodes.every(node => full[node.id])) {
       await flow.setZoom(1, { duration: 0 });
       await frame();
       await frame();
     }
     // Short cards keep their full width; their full height is the one kept with the board.
     const size = (id: string) => {
-      const box = board.boxes.get(id) ?? { w: 260, h: 160 };
-      return full[id] ?? { w: box.w, h: board.fullHeights[id] ?? box.h };
+      const box = view.boxes.get(id) ?? { w: 260, h: 160 };
+      return full[id] ?? { w: box.w, h: view.fullHeights[id] ?? box.h };
     };
-    await board.arrange(size);
+    await arrange(size);
     // The cards move first; the view follows once they are placed.
     requestAnimationFrame(() => void fit());
   };
   // A board that was just opened: once its cards have their sizes it is arranged, or only brought into view.
   $effect(() => {
     const how = board.opened;
-    if (!how || !board.nodes.every(node => node.measured?.width)) return;
+    if (!how || !doc.nodes.every(node => node.measured?.width)) return;
     board.opened = null;
-    if (how === 'arrange') void arrange();
+    if (how === 'arrange') void rearrange();
     else requestAnimationFrame(() => void fit());
   });
 </script>
@@ -446,7 +458,7 @@
       !ev.defaultPrevented &&
       !(ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select, [contenteditable]'))
     )
-      board.pickNone();
+      focus.pickNone();
     hold(ev);
     tools.key(ev);
     shortcut(ev);
@@ -477,41 +489,41 @@
   }}
   ondrop={ev => {
     const id = ev.dataTransfer?.getData('text/app');
-    if (!id || board.live) return;
+    if (!id || modes.live) return;
     ev.preventDefault();
-    board.add(id, { x: ev.clientX, y: ev.clientY });
+    placement.add(id, { x: ev.clientX, y: ev.clientY });
   }}
   onfocusin={ev => {
     const id = (ev.target as Element).matches('.svelte-flow__node')
       ? (ev.target as Element).getAttribute('data-id')
       : null;
-    if (id && !panning && ![...board.nodes, ...board.infra].find(node => node.id === id)?.selected) board.pick(id);
+    if (id && !panning && ![...doc.nodes, ...doc.infra].find(node => node.id === id)?.selected) focus.pick(id);
   }}
 >
   <SvelteFlow
     class={{ panning }}
     bind:nodes={
-      () => board.flowNodes(),
+      () => drag.flowNodes(),
       (drawn: (CardNode | InfraNode)[]) => {
         // Moved by a card's change of size, not by anyone: no step of its own to undo.
-        if (board.fromFlow(drawn, `${String(viewport.current.zoom < FAR_ZOOM)} ${String(board.live)}`, live.asked))
+        if (drag.fromFlow(drawn, `${String(viewport.current.zoom < FAR_ZOOM)} ${String(modes.live)}`, live.asked))
           undo.adopt();
       }
     }
-    bind:edges={board.edges}
+    bind:edges={doc.edges}
     nodeTypes={{ app: AppCard, tunnel: Tunnel, queue: Queue, database: Database }}
     edgeTypes={{ cable: Cable }}
     connectionMode={ConnectionMode.Loose}
-    deleteKey={board.live ? null : ['Backspace', 'Delete']}
-    nodesDraggable={!board.live && !panning}
+    deleteKey={modes.live ? null : ['Backspace', 'Delete']}
+    nodesDraggable={!modes.live && !panning}
     {...dragging(panning)}
-    onselectionstart={() => (board.selecting = true)}
-    onselectionend={() => (board.selecting = false)}
+    onselectionstart={() => (focus.selecting = true)}
+    onselectionend={() => (focus.selecting = false)}
     colorMode={isLight(appearance.now.scheme) ? 'light' : 'dark'}
     proOptions={{ hideAttribution: true }}
     {...start}
     onmoveend={(_event, viewport) => {
-      if (!board.live) board.view = { ...viewport, x: viewport.x + shift };
+      if (!modes.live) view.place = { ...viewport, x: viewport.x + shift };
     }}
   >
     <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} bgColor="var(--desk)" patternColor="var(--line)" />
@@ -522,19 +534,19 @@
           tools.tool = tool;
         }}
         label="Board"
-        onarrange={() => void arrange()}
+        onarrange={() => void rearrange()}
         onfit={() => void fit()}
         onpresent={() => void presentBoard()}
       >
-        {#if !board.present}
+        {#if !modes.present}
           <button
             class="clear"
             title="Remove every card from this board. Undo brings them back."
-            disabled={!board.nodes.length}
+            disabled={!doc.nodes.length}
             onclick={() => {
-              const n = board.nodes.length;
+              const n = doc.nodes.length;
               runs.review = {
-                title: `Clear ${board.name ?? 'this board'}?`,
+                title: `Clear ${doc.name ?? 'this board'}?`,
                 sub: `Takes ${n === 1 ? 'its app' : `all ${String(n)} apps`} and their cables off the board. Undo brings them back.`,
                 notices: [],
                 groups: [],
@@ -542,7 +554,7 @@
                 prod: true,
                 blocked: false,
                 confirm: () => {
-                  board.clear();
+                  doc.clear();
                 },
               };
             }}>Clear</button
@@ -559,9 +571,9 @@
           <path
             class="link"
             class:idle={link.idle}
-            class:dimmed={board.dimmedLink(link.from, link.to)}
-            class:lit={board.lit(link.from, link.to)}
-            class:snapped={board.snapped.includes(`${link.from}>${link.to}`)}
+            class:dimmed={focus.dimmedLink(link.from, link.to)}
+            class:lit={focus.lit(link.from, link.to)}
+            class:snapped={drag.snapped.includes(`${link.from}>${link.to}`)}
             d={link.d}
           />
           <path
@@ -569,7 +581,7 @@
             role="presentation"
             d={link.d}
             oncontextmenu={ev => {
-              if (board.databasesOf(link.from).some(one => board.tunnelOf(one) === link.host))
+              if (reach.databasesOf(link.from).some(one => reach.tunnelOf(one) === link.host))
                 openLineMenu(ev, link.from, link.host, false);
             }}
           />
@@ -578,9 +590,9 @@
           <g
             class="flow {flow.kind}"
             data-link={flow.key}
-            class:dimmed={board.dimmedLink(flow.from, flow.to)}
-            class:lit={board.lit(flow.from, flow.to)}
-            class:snapped={board.snapped.includes(`${flow.from}>${flow.to}`)}
+            class:dimmed={focus.dimmedLink(flow.from, flow.to)}
+            class:lit={focus.lit(flow.from, flow.to)}
+            class:snapped={drag.snapped.includes(`${flow.from}>${flow.to}`)}
           >
             <path class="under" d={flow.d} />
             <path class="wire" d={flow.d} />
@@ -601,7 +613,7 @@
             {:else}
               <circle class="dot" cx={flow.end.x} cy={flow.end.y} r="3.5" />
             {/if}
-            {#if board.lit(flow.from, flow.to) && board.focus?.ids.length}
+            {#if focus.lit(flow.from, flow.to) && focus.focus?.ids.length}
               <g class="verb" transform="translate({flow.middle.x} {flow.middle.y})">
                 <rect x={-(flow.verb.length * 3.4 + 7)} y="-9" width={flow.verb.length * 6.8 + 14} height="18" />
                 <text>{flow.verb}</text>
@@ -620,11 +632,11 @@
         class="ends"
         class:reordering={!!wiring.grabbed}
         class:drawing={!!wiring.draft}
-        class:still={board.live}
+        class:still={modes.live}
         role="group"
         aria-label="Cable ends"
       >
-        {#each board.edges as edge, index (edge.id)}
+        {#each doc.edges as edge, index (edge.id)}
           {@const a = wiring.endPoint(index, 'from')}
           {@const b = wiring.endPoint(index, 'to')}
           {#if a && b}
@@ -632,9 +644,9 @@
               <circle
                 role="presentation"
                 class="plug nodrag nopan"
-                class:cut={board.hovered === edge.id}
+                class:cut={focus.hovered === edge.id}
                 class:idle={!live.up(edge.source) || !live.up(edge.target)}
-                class:dimmed={board.dimmedLink(edge.source, edge.target)}
+                class:dimmed={focus.dimmedLink(edge.source, edge.target)}
                 data-cable={edge.id}
                 class:grabbed={wiring.grabbed?.id === edge.id && wiring.grabbed.end === 'from'}
                 cx={a.x}
@@ -660,7 +672,7 @@
                   void probes.test({ key: edge.id, payload: { from: edge.source, to: edge.target } });
                 }}
                 class="socket nodrag nopan"
-                class:dimmed={board.dimmedLink(edge.source, edge.target)}
+                class:dimmed={focus.dimmedLink(edge.source, edge.target)}
                 class:tested
                 data-cable={edge.id}
                 data-state={tested ? probe?.state : undefined}
@@ -733,10 +745,10 @@
       </svg>
     </ViewportPortal>
   </SvelteFlow>
-  {#if !board.nodes.length}
+  {#if !doc.nodes.length}
     <div class="empty">
       <p>Click the apps you want to run together.<br />Connect them; the board is saved as you go.</p>
-      {#if lately.length && !board.live}
+      {#if lately.length && !modes.live}
         <ul aria-label="Or open a board">
           {#each lately as { preset, team, at } (`${team ? 'team' : 'own'}:${preset.name}`)}
             <li>
@@ -764,7 +776,7 @@
         type="button"
         role="menuitem"
         onclick={() => {
-          board.showTunnelFor(menu.app, menu.host, menu.show);
+          infraPlan.showTunnelFor(menu.app, menu.host, menu.show);
           lineMenu = null;
         }}>{menu.show ? 'Show' : 'Hide'} tunnel for {name(menu.app)}</button
       >

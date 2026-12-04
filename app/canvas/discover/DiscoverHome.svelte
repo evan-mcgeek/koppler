@@ -5,19 +5,22 @@
   import { CATEGORIES, countsOf } from '../../src/core/map/categories.ts';
   import { featureOf, openComments } from '../../src/core/boards/feature.ts';
   import { board } from '../board/board.svelte.ts';
+  import { doc } from '../board/doc.svelte.ts';
+  import { reach } from '../board/infra/reach.svelte.ts';
+  import { stack } from '../page/stack.svelte.ts';
   import { openFlow } from '../boards/boards.ts';
   import { discovered } from './discover.svelte.ts';
   import { live } from '../board/live.svelte.ts';
 
   let question = $state('');
-  const whole = $derived(!board.feature);
+  const whole = $derived(!doc.feature);
   /** What the whole stack holds, by category: "4 services · 1 queue". */
   const size = $derived.by(() => {
-    const counts = board.facts ? countsOf(board.facts) : {};
+    const counts = reach.facts ? countsOf(reach.facts) : {};
     return CATEGORIES.flatMap(one => (counts[one.id] ? [counted(counts[one.id] ?? 0, one.one)] : [])).join(' · ');
   });
   const flows = $derived(
-    [...board.team, ...board.own]
+    [...stack.team, ...board.own]
       .filter(one => one['feature'])
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
   );
@@ -30,10 +33,10 @@
       return feature?.request ? 'Asked, waiting for the agent' : 'Empty';
     return `${counted(feature.phases.length, 'phase')} · ${counted(steps, 'step')}`;
   };
-  const here = (preset: StoredPreset) => !whole && board.name === preset.name;
+  const here = (preset: StoredPreset) => !whole && doc.name === preset.name;
   /** The board on screen, asked of the agent and not settled yet: what it has found so far. */
   const drafting = $derived.by(() => {
-    const feature = board.feature;
+    const feature = doc.feature;
     if (!feature?.request || (live.status?.agent?.state ?? 'none') !== 'busy') return null;
     const steps = feature.phases.flatMap(phase => phase.steps);
     if (steps.some(step => !step.proposed)) return null;
@@ -90,7 +93,7 @@
   {/if}
   <span class="spacer"></span>
   <form class="ask" onsubmit={ask}>
-    <label for="discover-ask">Ask about {board.stack}</label>
+    <label for="discover-ask">Ask about {stack.name}</label>
     <textarea
       id="discover-ask"
       rows="2"
