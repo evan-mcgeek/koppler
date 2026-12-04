@@ -1,15 +1,12 @@
 // The board: cards and cables as Svelte Flow holds them, and the socket behaviour on top (drawing a cable through
 // waypoints, sliding an end along its side). The geometry is core/cables and core/arrange, unchanged.
 import { editFeature, featureOf, withoutComments, type Feature } from '../../src/core/boards/feature.ts';
-import { databasesOf, withDatabases } from '../../src/core/stack/databases.ts';
-import { scheduleWords } from '../../src/core/stack/schedule.ts';
 import { BOARD_FORMAT, PRESET_VERSION } from '../../src/core/stack/migrations/board/index.ts';
 import { BOARD_FILE_FORMAT, migrateBoardFile } from '../../src/core/stack/migrations/board-file/index.ts';
 import { sidesFor, type Point, type Side } from '../../src/core/map/arrange.ts';
 import { layOut, type Direction } from '../../src/core/map/layout.ts';
 import { endOffsets, orderSlots, sidePoint, SIDES, type Box, type Cable } from '../../src/core/map/cables.ts';
-import { LOCAL_QUEUE_TYPES, queuesOf } from '../../src/core/run/plan.ts';
-import { planTunnels, tunnelKind, type Tunnel } from '../../src/core/run/ports.ts';
+import { tunnelKind } from '../../src/core/run/ports.ts';
 import {
   check,
   editPreset,
@@ -24,16 +21,18 @@ import type { Registry } from '../../src/engine/files/data.ts';
 import { load, post, save, type Loaded, type SavedBoard } from '../page/data.ts';
 import { toasts } from '../page/toast.svelte.ts';
 import { engine } from './elk.ts';
-import { stack } from '../stacks/stack.svelte.ts';
+import { stack } from '../page/stack.svelte.ts';
 import { doc } from './doc.svelte.ts';
 import { modes } from './mode.svelte.ts';
 import { view } from './layout/view.svelte.ts';
+import { reach } from './infra/reach.svelte.ts';
+import { infraPlan } from './infra/plan.svelte.ts';
+import { focus, unselected } from './focus.svelte.ts';
 import { notesOf, discoverOf, discoverKept, layoutOf, placeIn, keptCable, card, keptLayout } from './kept.ts';
 import {
   type CableEdge,
   type CardData,
   type Size,
-  type KnownStack,
   type Deleted,
   type Opened,
   type CardNode,
@@ -41,369 +40,27 @@ import {
   type DatabaseNode,
   type QueueNode,
   type InfraNode,
-  type Flow,
   tunnelKey,
   TUNNEL,
-  TUNNEL_SIDES,
   SNAP,
-  type StackApp,
   PAD,
   LAYOUTS,
   PLACE,
   cable,
   type DiscoverState,
 } from './types.ts';
-
-const unselected = <T extends { selected?: boolean }>(one: T): T => (one.selected ? { ...one, selected: false } : one);
+import { type KnownStack, type StackApp } from '../page/stack.svelte.ts';
 
 class Board {
-  /** The environment the board runs against; empty until the board is opened. */
-  env = $state('');
-  /** The cable under the pointer: a click unplugs it. */
-  hovered = $state.raw<string | null>(null);
-  /** A protected environment (production, usually): local code runs against its real data. */
-  protected = $derived(stack.guarded.includes(this.env));
-
   /** An exported page: Discover to read, with nothing to change and nowhere to save. */
   viewOnly = $state(false);
-  /** An area is being dragged out to select cards: what it picks is not settled until it is let go. */
-  selecting = $state(false);
-  /** Zoomed out in Edit with one app card picked: its choices show in the panel beside the board. */
-  panelCard = $derived.by(() => {
-    if (!view.brief || modes.live || modes.present || this.selecting) return undefined;
-    const picked = doc.nodes.filter(node => node.selected);
-    return picked.length === 1 ? picked[0] : undefined;
-  });
-  // A database on this Mac brings no tunnel or hosts entry.
-  /** The stack's facts, as Discover reads them. */
-  get facts() {
-    return this.#registry;
-  }
-  #registry = $derived(stack.resolved && withDatabases(stack.resolved, new Set(Object.keys(doc.databases))));
   /** The apps whose new tunnel cards still wait for their real place. */
   unplaced = $state.raw<string[]>([]);
 
-  /** A card set to Mock: its responses from the stack answer in its place, so it has no tunnels, queues or calls. */
-  #mock(id: string): boolean {
-    return doc.nodes.some(node => node.id === id && node.data.run === 'mock');
-  }
-  /** The databases and caches an app reaches through tunnels in the board's environment. */
-  tunnelsOf(id: string) {
-    if (this.#mock(id)) return [];
-    const app = this.#registry?.apps[id];
-    const own = this.env !== stack.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
-    // A port that is not a number (a broken or hostile stack file) never reaches the page.
-    return (own ?? app?.prereqs ?? []).flatMap(need => {
-      const { tunnel, port } = need;
-      return tunnel && port && Number.isInteger(port) && port < 65536 ? [{ ...need, tunnel, port }] : [];
-    });
-  }
-  /** The stack path of an app's need for a tunnel to a host, on the board's environment. */
-  tunnelPath(id: string, host: string): string {
-    const [database] = this.#behind(host);
-    if (database) return `databases.${database}${this.env !== stack.envs[0] ? `.envs.${this.env}` : ''}`;
-    const app = this.#registry?.apps[id];
-    const own = this.env !== stack.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
-    const at = (own ?? app?.prereqs ?? []).findIndex(need => need.tunnel === host);
-    return `apps.${id}.${own ? `envs.${this.env}.` : ''}prereqs[${String(at)}]`;
-  }
-  /** The tunnels for everything on the board, planned together so none clash: shared, moved, or on an address of its own. */
-  plan = $derived.by(() => {
-    const shown = doc.cards.filter(node => !node.data.hideTunnels);
-    const needs = shown.flatMap(({ id }) =>
-      this.tunnelsOf(id).map(need => ({
-        app: id,
-        tunnel: need.tunnel,
-        port: need.port,
-        env: need.env,
-        what: tunnelKind(need),
-        connectsAs: need.connectsAs,
-      })),
-    );
-    const taken = doc.cards.flatMap(({ id }) => {
-      const port = Number(new URL(this.#registry?.apps[id]?.url ?? 'http://none').port);
-      return port ? [port] : [];
-    });
-    return planTunnels(needs, taken);
-  });
-  /** The tunnel cards an app leads: those it is the first app on the board to use. They stay beside it. */
-  ledBy(id: string): string[] {
-    return [
-      ...this.shownPlan.filter(tunnel => tunnel.apps[0] === id).map(tunnelKey),
-      ...this.boardDatabases.filter(one => one.apps[0] === id).map(one => `database:${one.id}`),
-      ...this.boardQueues.filter(queue => this.#leadOf(queue) === id).map(queue => `queue:${queue.id}`),
-    ];
-  }
-  #onBoard = $derived(new Set(doc.cards.map(node => node.id)));
-  /** The apps on the board that are still on their queues. */
-  #onQueues = $derived(new Set(doc.cards.filter(node => node.data.showQueues).map(node => node.id)));
-  /** The commands an app's stack entry offers on its card, such as Seed or Migrate. */
-  commandsOf(id: string) {
-    return Object.entries(this.#registry?.apps[id]?.commands ?? {}).filter(([, one]) => (one.show ?? 'both') !== 'cli');
-  }
-  /**
-   * The queues an app on the board publishes to or reads, of a kind Koppler can run here, with who uses each. The rest
-   * of the stack's queues, and what feeds them, are in Discover: they stay deployed.
-   */
-  boardQueues = $derived.by(() =>
-    Object.entries(this.#registry?.queues ?? {}).flatMap(([id, queue]) => {
-      const { pubs, reads } = this.#usersOf(id);
-      const runs = (LOCAL_QUEUE_TYPES as readonly string[]).includes(queue.type);
-      const shown = runs && !doc.hiddenQueues[id] && [...pubs, ...reads].length > 0;
-      return shown ? [{ id, queue, pubs, reads }] : [];
-    }),
-  );
-  /** Who publishes to a queue and who reads it, of the apps on the board still on their queues. */
-  #usersOf(id: string): { pubs: string[]; reads: string[] } {
-    const apps = this.#registry?.apps ?? {};
-    const users = (how: 'publishes' | 'reads') =>
-      Object.keys(apps).filter(app => Object.hasOwn(apps[app]?.[how] ?? {}, id) && this.#onQueues.has(app));
-    return { pubs: users('publishes'), reads: users('reads') };
-  }
-  /**
-   * The cards that are an app's own and go where it goes: its tunnels, and the queues nothing else on the board uses.
-   * A queue shared with another app, or with an outside system that sends to it or reads it, is a card of the flow; so
-   * is one that feeds another queue on the board, or is fed by one.
-   */
-  ownedBy(id: string): string[] {
-    const shown = new Set(this.boardQueues.map(one => one.id));
-    const chained = (queue: string) =>
-      Object.keys(this.#registry?.queues?.[queue]?.feeds ?? {}).some(to => shown.has(to)) ||
-      this.boardQueues.some(one => Object.hasOwn(one.queue.feeds ?? {}, queue));
-    const alone = (queue: { id: string; pubs: string[]; reads: string[] }) =>
-      !chained(queue.id) && [...queue.pubs, ...queue.reads].every(app => app === id);
-    return this.ledBy(id).filter(
-      key =>
-        key.startsWith('tunnel:') ||
-        this.boardQueues.some(one => `queue:${one.id}` === key && alone(one)) ||
-        this.boardDatabases.some(one => `database:${one.id}` === key && one.apps.length === 1),
-    );
-  }
-  #leadOf(queue: { pubs: string[]; reads: string[] }): string | undefined {
-    return [...queue.pubs, ...queue.reads].find(app => this.#onBoard.has(app));
-  }
-  queueName(id: string): string {
-    return this.#registry?.queues?.[id]?.name ?? id;
-  }
-  /** A branch other than the clone's is asked for while the clone has uncommitted changes. */
-  switchesOver(id: string): boolean {
-    if (this.#mock(id)) return false;
-    const branch = doc.cards.find(node => node.id === id)?.data.branch;
-    const app = stack.app(id);
-    return !!(branch && app?.current && branch !== app.current && app.dirty);
-  }
-
-  /** The libraries a card runs with the local copy of, among the ones cloned here. */
-  localLibraries(id: string): string[] {
-    const chosen = doc.cards.find(node => node.id === id)?.data.libraries ?? [];
-    const here = stack.app(id)?.libraries ?? [];
-    return chosen.filter(name => here.some(library => library.name === name));
-  }
-
-  /**
-   * An app whose stack entry has no sign-in, tunnel or hosts entry of its own for this environment while the first
-   * environment has one: it would run on another environment's.
-   */
-  borrowsTunnels(id: string): boolean {
-    if (this.env === stack.envs[0]) return false;
-    const app = this.#registry?.apps[id];
-    const own = app?.envs?.[this.env]?.prereqs ?? [];
-    const hidden = doc.cards.find(node => node.id === id)?.data.hideTunnels;
-    return (['sso', 'signIn', 'tunnel', 'hosts'] as const).some(
-      kind =>
-        (app?.prereqs ?? []).some(need => need[kind]) &&
-        !own.some(need => need[kind]) &&
-        // A sign-in is needed with or without its tunnels.
-        !(kind !== 'sso' && kind !== 'signIn' && hidden),
-    );
-  }
-  /** An app's queues that the stack describes. */
-  queuesOf(id: string): string[] {
-    if (this.#mock(id)) return [];
-    return queuesOf(this.#registry, id).filter(queue => this.#registry?.queues?.[queue]);
-  }
-  /**
-   * What a scheduled job shares with an app on the board: each database or queue the app uses that stays deployed and a
-   * job uses too, with those jobs and their schedules here. A local one is out of the jobs' reach, so it is left out.
-   */
-  jobsSharing(id: string): { store: string; card: string; jobs: { id: string; name: string; when: string }[] }[] {
-    const resolved = stack.resolved;
-    if (!resolved) return [];
-    const jobs = Object.entries(resolved.apps).filter(([, app]) => app.schedule);
-    if (!jobs.length) return [];
-    const using = (uses: (job: string) => boolean) =>
-      jobs
-        .filter(([job]) => job !== id && uses(job))
-        .map(([job, app]) => ({ id: job, name: app.name, when: scheduleWords(app.schedule?.[this.env] ?? '') }));
-    return [
-      ...this.databasesOf(id)
-        .filter(database => !doc.databases[database])
-        .map(database => ({
-          store: this.databaseName(database),
-          card: `database:${database}`,
-          jobs: using(job => databasesOf(resolved, job).includes(database)),
-        })),
-      ...this.queuesOf(id)
-        .filter(queue => doc.queues[queue] !== 'local')
-        .map(queue => ({
-          store: resolved.queues?.[queue]?.name ?? queue,
-          card: `queue:${queue}`,
-          jobs: using(job => queuesOf(resolved, job).includes(queue)),
-        })),
-    ].filter(one => one.jobs.length);
-  }
-  /** An app's databases that the stack describes. */
-  databasesOf(id: string): string[] {
-    return this.#mock(id) || !stack.resolved ? [] : databasesOf(stack.resolved, id);
-  }
-  /** Where a database is reached on the board's environment: its tunnel and port. */
-  #reach(database: string) {
-    const one = stack.resolved?.databases?.[database];
-    return this.env === stack.envs[0] ? one : one?.envs?.[this.env];
-  }
-  /** How an app reaches a database: the setting Koppler points, or the code change it makes for a local run. */
-  useOf(app: string, database: string) {
-    return stack.resolved?.apps[app]?.uses?.[database];
-  }
-  /** The host of the tunnel a database is reached through on the board's environment. */
-  tunnelOf(database: string): string | undefined {
-    return this.#reach(database)?.tunnel;
-  }
-  databaseName(id: string): string {
-    return stack.resolved?.databases?.[id]?.name ?? id;
-  }
-  /** The databases behind a tunnel, deployed or not, that apps on the board use. */
-  #behind(host: string): string[] {
-    return this.boardDatabases.filter(one => this.#reach(one.id)?.tunnel === host).map(one => one.id);
-  }
-  /** The databases the board's apps use, with the apps on the board that use each. */
-  boardDatabases = $derived.by(() =>
-    Object.keys(stack.resolved?.databases ?? {}).flatMap(id => {
-      const apps = doc.cards.filter(node => this.databasesOf(node.id).includes(id)).map(node => node.id);
-      return apps.length ? [{ id, apps }] : [];
-    }),
-  );
-  /**
-   * Whether an app's cable to a deployed database goes through the tunnel card: as the user chose, else when two or
-   * more apps on the board share the tunnel.
-   */
-  tunnelShown(app: string, database: string): boolean {
-    const host = this.#reach(database)?.tunnel;
-    if (!host || doc.databases[database]) return false;
-    const chosen = doc.cards.find(node => node.id === app)?.data.shownTunnels?.[database];
-    if (chosen !== undefined) return chosen;
-    const sharing = doc.cards.filter(node => this.databasesOf(node.id).some(one => this.#reach(one)?.tunnel === host));
-    return sharing.length >= 2;
-  }
-  showTunnel(app: string, database: string, show: boolean): void {
-    const node = doc.cards.find(one => one.id === app);
-    if (!node) return;
-    doc.set(app, { shownTunnels: { ...node.data.shownTunnels, [database]: show } });
-  }
-  /** Whether an app's line to a tunnel card is drawn: it needs the tunnel itself, or one of its databases goes through it. */
-  #drawsTunnel(app: string, host: string): boolean {
-    const own = this.databasesOf(app).filter(one => this.#reach(one)?.tunnel === host);
-    const raw = stack.resolved?.apps[app];
-    const needs = (this.env !== stack.envs[0] ? raw?.envs?.[this.env]?.prereqs : undefined) ?? raw?.prereqs ?? [];
-    return needs.some(need => need.tunnel === host) || own.some(one => this.tunnelShown(app, one));
-  }
-  /** Shows or hides the tunnel card on an app's cables to every database of it behind that tunnel. */
-  showTunnelFor(app: string, host: string, show: boolean): void {
-    const node = doc.cards.find(one => one.id === app);
-    const behind = this.databasesOf(app).filter(one => !doc.databases[one] && this.#reach(one)?.tunnel === host);
-    if (!node || !behind.length) return;
-    doc.set(app, {
-      shownTunnels: { ...node.data.shownTunnels, ...Object.fromEntries(behind.map(one => [one, show])) },
-    });
-  }
-  /**
-   * A tunnel whose databases are all on this Mac: nothing opens it, and its card stays for the apps that share it, so
-   * the board says why.
-   */
-  #closed = $derived.by((): Tunnel[] => {
-    const hosts: Record<string, { port: number; apps: string[]; local: boolean }> = {};
-    for (const { id, apps } of this.boardDatabases) {
-      const reach = this.#reach(id);
-      if (!reach?.tunnel || !reach.port) continue;
-      const one = (hosts[reach.tunnel] ??= { port: reach.port, apps: [], local: true });
-      one.apps = [...new Set([...one.apps, ...apps])];
-      one.local &&= !!doc.databases[id];
-    }
-    return Object.entries(hosts).flatMap(([host, { port, apps, local }]) =>
-      local && apps.length >= 2 && !this.plan.some(tunnel => tunnel.host === host)
-        ? [
-            {
-              host,
-              port,
-              original: port,
-              bind: 'localhost',
-              apps: [...apps],
-              envs: {},
-              what: tunnelKind({ tunnel: host }),
-            },
-          ]
-        : [],
-    );
-  });
-  /** The tunnel cards on the board: one only for databases is drawn while an app's cable goes through it. */
-  shownPlan = $derived([
-    ...this.plan.filter(tunnel => tunnel.apps.some(app => this.#drawsTunnel(app, tunnel.host))),
-    ...this.#closed,
-  ]);
-  /** Where each database's row sits down its tunnel card, by card and database, as last drawn. */
-  rowY = $state<Record<string, Record<string, number>>>({});
   setDatabase(id: string, local: boolean): void {
     const { [id]: _was, ...others } = doc.databases;
     doc.databases = local ? { ...others, [id]: 'local' } : others;
     this.syncInfra();
-  }
-  /** The lines to and from database cards: from its tunnel, or straight from each app when local or the tunnel is hidden. */
-  #databaseFlows(): Flow[] {
-    return this.boardDatabases.flatMap(({ id, apps }) => {
-      const host = this.#reach(id)?.tunnel;
-      const tunnel = host && this.shownPlan.find(one => one.host === host);
-      const to = `database:${id}`;
-      const through = apps.filter(app => this.tunnelShown(app, id));
-      return [
-        ...(tunnel && through.length ? [{ from: tunnelKey(tunnel), to, database: id }] : []),
-        ...apps
-          .filter(app => !through.includes(app))
-          .map(app => ({
-            from: app,
-            to,
-            database: id,
-            ...(!doc.databases[id] && tunnel && { via: `Through tunnel · ${tunnel.bind}:${String(tunnel.port)}` }),
-          })),
-      ];
-    });
-  }
-  /** The message links between the queues that run here and the apps on the board that use them, and the database lines. */
-  flows = $derived.by((): Flow[] => [
-    ...this.boardQueues.flatMap(({ id, queue, pubs, reads }) => [
-      ...pubs.map(app => ({ from: app, to: `queue:${id}`, queue: id })),
-      ...reads.map(app => {
-        const via = this.#readVia(app, id);
-        return { from: `queue:${id}`, to: app, queue: id, ...(via && { via }) };
-      }),
-      ...Object.entries(queue.feeds ?? {})
-        .filter(([to]) => this.boardQueues.some(one => one.id === to))
-        .map(([to, feed]) => ({ from: `queue:${id}`, to: `queue:${to}`, queue: id, via: feed.via })),
-    ]),
-    ...this.#databaseFlows(),
-  ]);
-  /** The side of an app its tunnel and queue cards stack on: the first one its cables do not use. */
-  infraSide(id: string): Side {
-    const used = new Set(doc.cables.flatMap(one => [one.from === id && one.fromSide, one.to === id && one.toSide]));
-    return TUNNEL_SIDES.find(one => !used.has(one)) ?? 'bottom';
-  }
-  /** The apps this one still calls in the deployed environment: the calls the stack knows that have no cable. */
-  deployedCalls(id: string): StackApp[] {
-    if (this.#mock(id)) return [];
-    const called = stack.app(id)?.calls ?? [];
-    return called.flatMap(to => {
-      const app = stack.app(to);
-      return app && !app.outside && !doc.edges.some(edge => edge.id === `${id}>${to}`) ? [app] : [];
-    });
   }
   /** Runs an app this one calls locally too: on the board if it is not, and cabled. */
   callLocally(from: string, to: string): void {
@@ -415,59 +72,12 @@ class Board {
     doc.queues = local ? { ...others, [id]: 'local' } : others;
     this.syncInfra();
   }
-  /** Takes queues off the board, or brings them back: their apps then use the deployed ones. */
-  showQueues(ids: string[], show: boolean): void {
-    const kept = Object.entries(doc.hiddenQueues).filter(([id]) => !ids.includes(id));
-    doc.hiddenQueues = Object.fromEntries(show ? kept : [...kept, ...ids.map(id => [id, true] as const)]);
-  }
-  /** Which apps each tunnel card is linked to. */
-  links = $derived(
-    this.shownPlan.flatMap(tunnel =>
-      tunnel.apps
-        .filter(app => this.#drawsTunnel(app, tunnel.host))
-        .map(app => ({ from: app, to: tunnelKey(tunnel), tunnel })),
-    ),
-  );
-  /**
-   * One app card picked: it, the cards its cables and links join, and its own tunnel, queue and outside cards stay
-   * bright; the rest of the board is dimmed. Null with nothing or several picked.
-   */
-  /**
-   * One card picked (an app, a tunnel, a queue or an outside system), or one cable: it and what it joins stay bright,
-   * the rest of the board is dimmed. `id` is the picked card; a picked cable has `cable` and its two ends instead.
-   */
-  /** What is picked, to trace on a busy board: the picked cards and what their links reach, or one picked cable. */
-  focus = $derived.by((): { ids: string[]; cable?: [string, string]; near: string[] } | null => {
-    const cards = [...doc.nodes, ...doc.infra].filter(node => node.selected);
-    const cables = doc.edges.filter(edge => edge.selected);
-    const [wire] = cables;
-    if (cards.length && !cables.length) {
-      const ids = cards.map(card => card.id);
-      const near = [...ids];
-      for (const { from, to } of [...doc.cables, ...this.links, ...this.flows])
-        if (ids.includes(from) || ids.includes(to)) near.push(from, to);
-      return { ids, near };
-    }
-    if (!cards.length && cables.length === 1 && wire)
-      return { ids: [], cable: [wire.source, wire.target], near: [wire.source, wire.target] };
-    return null;
-  });
-  /** Whether a card is dimmed while another is picked. */
-  dimmed = (id: string): boolean => !!this.focus && !this.focus.near.includes(id);
-  /** Whether a cable or link is the picked card's own, or the picked cable itself. */
-  lit = (from: string, to: string): boolean => {
-    const focus = this.focus;
-    if (!focus) return false;
-    if (focus.cable) return focus.cable[0] === from && focus.cable[1] === to;
-    return focus.ids.includes(from) || focus.ids.includes(to);
-  };
-  /** Whether a cable or link is dimmed while something else is picked. */
-  dimmedLink = (from: string, to: string): boolean => !!this.focus && !this.lit(from, to);
 
   /** How much of a card's bottom edge the tunnel cards under it cover, and whether they sit at its right end. */
   #coveredBelow(id: string) {
     const card = view.boxes.get(id);
-    const under = this.ledBy(id)
+    const under = infraPlan
+      .ledBy(id)
       .flatMap(key => view.infraBoxes.get(key) ?? [])
       .filter(box => card && box.y > card.y && box.x < card.x + card.w && box.x + box.w > card.x);
     return {
@@ -491,10 +101,10 @@ class Board {
     at?: Side,
   ): InfraNode[] {
     const app = doc.nodes.find(node => node.id === id);
-    const led = new Set(ownOnly ? this.ownedBy(id) : this.ledBy(id));
+    const led = new Set(ownOnly ? infraPlan.ownedBy(id) : infraPlan.ledBy(id));
     if (!app || !led.size) return cards;
     const box = { ...app.position, ...size };
-    const side = at ?? this.infraSide(id);
+    const side = at ?? infraPlan.infraSide(id);
     let y = side === 'bottom' ? box.y + box.h + TUNNEL.gap / 2 : side === 'top' ? box.y - TUNNEL.gap / 2 : box.y;
     return cards.map(card => {
       if (!led.has(card.id)) return card;
@@ -544,8 +154,8 @@ class Board {
       const height = Math.max(measured?.height ?? 0, view.brief ? (view.fullHeights[id] ?? 0) : 0);
       const width = measured?.width;
       if (!height || !width) continue;
-      const own = new Set(this.ownedBy(id));
-      const led = new Set(this.ledBy(id));
+      const own = new Set(infraPlan.ownedBy(id));
+      const led = new Set(infraPlan.ledBy(id));
       const under = result
         .filter(card => {
           const w = view.infraBoxes.get(card.id)?.w ?? TUNNEL.w;
@@ -584,11 +194,11 @@ class Board {
   syncInfra(at: Record<string, Point | undefined> = {}): void {
     const before = new Map(doc.infra.map(card => [card.id, card]));
     const fresh: string[] = [];
-    const tunnels = this.shownPlan.map((tunnel): TunnelNode => {
+    const tunnels = infraPlan.shownPlan.map((tunnel): TunnelNode => {
       const id = tunnelKey(tunnel);
       const kept = before.get(id);
       if (!kept && !at[id]) fresh.push(tunnel.apps[0] ?? '');
-      const need = tunnel.apps.flatMap(app => this.tunnelsOf(app)).find(one => one.tunnel === tunnel.host);
+      const need = tunnel.apps.flatMap(app => reach.tunnelsOf(app)).find(one => one.tunnel === tunnel.host);
       const note = (need as { note?: unknown } | undefined)?.note;
       return {
         ...kept,
@@ -611,25 +221,27 @@ class Board {
             typeof note === 'string' ? note : '',
           ].filter(Boolean),
           apps: tunnel.apps,
-          settings: this.tunnelPath(tunnel.apps[0] ?? '', tunnel.host),
-          rows: this.#behind(tunnel.host).map(database => ({
+          settings: infraPlan.tunnelPath(tunnel.apps[0] ?? '', tunnel.host),
+          rows: infraPlan.behind(tunnel.host).map(database => ({
             database,
-            name: this.databaseName(database),
+            name: reach.databaseName(database),
             use: doc.databases[database]
               ? 'local'
-              : this.boardDatabases.find(one => one.id === database)?.apps.some(app => this.tunnelShown(app, database))
+              : infraPlan.boardDatabases
+                    .find(one => one.id === database)
+                    ?.apps.some(app => infraPlan.tunnelShown(app, database))
                 ? 'deployed'
                 : 'hidden',
           })),
         },
       };
     });
-    const databases = this.boardDatabases.map(({ id: database, apps }): DatabaseNode => {
+    const databases = infraPlan.boardDatabases.map(({ id: database, apps }): DatabaseNode => {
       const id = `database:${database}`;
       const kept = before.get(id);
       if (!kept && !at[id]) fresh.push(apps[0] ?? '');
-      const host = this.#reach(database)?.tunnel;
-      const tunnel = host ? this.plan.find(one => one.host === host) : undefined;
+      const host = reach.database(database)?.tunnel;
+      const tunnel = host ? infraPlan.plan.find(one => one.host === host) : undefined;
       const kind = stack.resolved?.databases?.[database]?.kind ?? '';
       return {
         ...(kept as DatabaseNode | undefined),
@@ -639,29 +251,29 @@ class Board {
         position: kept?.position ?? at[id] ?? { x: 0, y: 0 },
         data: {
           database,
-          name: this.databaseName(database),
+          name: reach.databaseName(database),
           kind: kind.toUpperCase(),
           local: !!doc.databases[database],
           tunnel: tunnel ? `the ${tunnelKind({ tunnel: tunnel.host })} tunnel` : '',
           through: tunnel
             ? `${tunnel.bind}:${String(tunnel.port)}`
             : host
-              ? `localhost:${String(this.#reach(database)?.port ?? '')}`
+              ? `localhost:${String(reach.database(database)?.port ?? '')}`
               : '',
           apps,
         },
       };
     });
-    const env = this.env.toUpperCase();
-    const name = (app: string) => this.#registry?.apps[app]?.name ?? app;
-    const queues = this.boardQueues.map((one): QueueNode => {
+    const env = stack.env.toUpperCase();
+    const name = (app: string) => reach.facts?.apps[app]?.name ?? app;
+    const queues = infraPlan.boardQueues.map((one): QueueNode => {
       const id = `queue:${one.id}`;
       const kept = before.get(id);
-      const lead = this.#leadOf(one);
+      const lead = infraPlan.leadOf(one);
       if (!kept && !at[id] && lead) fresh.push(lead);
       const local = doc.queues[one.id] === 'local';
       // One read through a deployed pipe or rule takes nothing off the deployed queue on this Mac.
-      const readers = one.reads.filter(app => this.#onBoard.has(app) && !this.#readVia(app, one.id)).map(name);
+      const readers = one.reads.filter(app => infraPlan.onBoard.has(app) && !infraPlan.readVia(app, one.id)).map(name);
       const shares = !local && readers.length ? readers.join(' and ') : '';
       return {
         ...(kept as QueueNode | undefined),
@@ -676,7 +288,7 @@ class Board {
           local,
           shares: shares ? `Your local ${shares} reads the ${env} queue` : '',
           about: [
-            one.queue.envs?.[this.env]?.queue ?? one.queue.queue ?? one.id,
+            one.queue.envs?.[stack.env]?.queue ?? one.queue.queue ?? one.id,
             shares
               ? `It takes messages the deployed ${env} reader would get. Switch to Local to give your run its own copy.`
               : '',
@@ -688,12 +300,6 @@ class Board {
     for (const lead of fresh) cards = this.#beside(lead, cards);
     doc.infra = cards;
     this.unplaced = [...new Set([...this.unplaced, ...fresh])];
-  }
-
-  /** How an app reads a queue when not by itself: a deployed pipe or rule to its Lambda, say. */
-  #readVia(app: string, queue: string): string | undefined {
-    const via = (this.#registry?.apps[app]?.reads?.[queue] as { via?: unknown } | undefined)?.via;
-    return typeof via === 'string' ? via : undefined;
   }
 
   /** New tunnel cards were placed by guess: put right once their app and they have their real sizes. */
@@ -710,7 +316,7 @@ class Board {
   /** An app that moves takes the tunnel cards it leads along. */
   /** The cards an app leads that sit under what was its bottom edge, moved down or up as it grows or shrinks. */
   pushed(id: string, bottom: number, by: number, cards: InfraNode[]): InfraNode[] {
-    const led = new Set(this.ledBy(id));
+    const led = new Set(infraPlan.ledBy(id));
     return cards.map(card =>
       led.has(card.id) && card.position.y >= bottom
         ? { ...card, position: { x: card.position.x, y: card.position.y + by } }
@@ -719,7 +325,7 @@ class Board {
   }
   /** Moved with its app: its own cards (tunnels, queues only it uses). A shared queue stays where it is put. */
   followed(id: string, by: Point, cards: InfraNode[]): InfraNode[] {
-    const led = new Set(this.ownedBy(id));
+    const led = new Set(infraPlan.ownedBy(id));
     return cards.map(card =>
       led.has(card.id) && !card.selected && !card.dragging
         ? { ...card, position: { x: card.position.x + by.x, y: card.position.y + by.y } }
@@ -863,10 +469,10 @@ class Board {
       if (!level && (!x || Math.abs(by) < Math.abs(x.by))) x = snap;
     });
     // Its links to tunnel, queue and outside cards snap from this end too: middles in line. Its own cards move with it.
-    const own = new Set(this.ownedBy(id));
+    const own = new Set(infraPlan.ownedBy(id));
     const partners = [
-      ...this.links.filter(link => link.from === id).map(link => link.to),
-      ...this.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
+      ...infraPlan.links.filter(link => link.from === id).map(link => link.to),
+      ...infraPlan.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
     ].filter(partner => !own.has(partner));
     for (const partner of new Set(partners)) {
       const other = view.infraBoxes.get(partner);
@@ -897,8 +503,8 @@ class Board {
     const near = SNAP / (view.place?.zoom ?? 1);
     const me = { ...box, x: to.x, y: to.y };
     const partners = [
-      ...this.links.filter(link => link.to === id).map(link => link.from),
-      ...this.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
+      ...infraPlan.links.filter(link => link.to === id).map(link => link.from),
+      ...infraPlan.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
     ];
     type Snap = { by: number; partner: string };
     let x: Snap | undefined;
@@ -1067,7 +673,7 @@ class Board {
             ...((data.branch || data.asked) && { branch: data.branch || data.asked }),
             ...(data.note && { note: data.note }),
             ...(data.hideTunnels && { tunnels: false }),
-            ...(data.showQueues && this.queuesOf(id).length > 0 && { queues: true }),
+            ...(data.showQueues && reach.queuesOf(id).length > 0 && { queues: true }),
             ...(data.watch && data.run === 'cli' && { watch: true }),
           },
         ]),
@@ -1255,7 +861,7 @@ class Board {
   }
   /** A board of yours just kept among the stack's team boards: one board, shown without loading the stack again. */
   keptForTeam(at: number, preset: StoredPreset): void {
-    const presets = [...((this.#registry?.presets ?? []) as StoredPreset[])];
+    const presets = [...((reach.facts?.presets ?? []) as StoredPreset[])];
     presets[at] = preset;
     if (stack.resolved) stack.resolved = { ...stack.resolved, presets: presets as Registry['presets'] };
     this.own = this.own.filter(one => one.name !== preset.name);
@@ -1417,7 +1023,7 @@ class Board {
     const { saved: kept } = loaded;
     const file = kept ? migrateBoardFile(kept) : undefined;
     const saved: SavedBoard | null = file?.value ?? kept;
-    this.env = saved?.env ?? stack.envs[0] ?? '';
+    stack.env = saved?.env ?? stack.envs[0] ?? '';
     doc.nodes = stack.apps.flatMap(app => {
       const at = saved?.nodes?.[app.id];
       return at && !app.schedule ? [card(app, { x: at.x, y: at.y }, at)] : [];
@@ -1522,9 +1128,9 @@ class Board {
   /** Everything the saved board is made of, read to hear of a change without putting the board together. */
   get changes(): readonly unknown[] {
     return [
-      this.#registry,
+      reach.facts,
       modes.live,
-      this.env,
+      stack.env,
       doc.name,
       this.scratch,
       modes.discovering,
@@ -1561,7 +1167,7 @@ class Board {
     this.#seen = [...new Set([...this.#seen, ...this.own.map(one => one.name)])];
     // Cards change size in Live, which nudges the cards stacked under them: what is kept is the board as Edit left it.
     const now = modes.mode;
-    if (now.kind === 'live') return { ...now.kept, env: this.env };
+    if (now.kind === 'live') return { ...now.kept, env: stack.env };
     const before = this.#kept.nodes ?? {};
     return {
       mode: 'auto',
@@ -1577,7 +1183,7 @@ class Board {
       discovering: modes.discovering || undefined,
       doors: Object.keys(modes.doors).length ? modes.doors : undefined,
       dismissed: this.dismissed.length ? this.dismissed : undefined,
-      env: this.env,
+      env: stack.env,
       ...(view.place && { zoom: view.place.zoom, pan: { x: view.place.x, y: view.place.y } }),
       nodes: Object.fromEntries(
         doc.nodes.map(
@@ -1686,27 +1292,6 @@ class Board {
     const step = doc.nodes.length * 32;
     this.#addOnly(card(app, view.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
   }
-  /** Selects every card on the board, apps and the cards beside them, so they move or go together. */
-  selectAll(): void {
-    const all = <T extends { selected?: boolean }>(one: T): T => (one.selected ? one : { ...one, selected: true });
-    doc.nodes = doc.nodes.map(all);
-    doc.infra = doc.infra.map(all);
-    doc.edges = doc.edges.map(unselected);
-  }
-  /** Nothing picked: no card, tunnel or cable. */
-  pickNone(): void {
-    doc.nodes = doc.nodes.map(unselected);
-    doc.infra = doc.infra.map(unselected);
-    doc.edges = doc.edges.map(unselected);
-  }
-  /** Selects this card alone, app or tunnel, so a drag moves only it. */
-  pick(id: string): void {
-    const only = <T extends { id: string; selected?: boolean }>(one: T): T =>
-      !!one.selected === (one.id === id) ? one : { ...one, selected: one.id === id };
-    doc.infra = doc.infra.map(only);
-    doc.edges = doc.edges.map(unselected);
-    doc.nodes = doc.nodes.map(only);
-  }
   /** A card joins the board as the only one selected, so what was selected before is not dragged along with it. */
   #addOnly(card: CardNode): void {
     doc.infra = doc.infra.map(unselected);
@@ -1785,8 +1370,9 @@ class Board {
     const reserved = (id: string): Side =>
       dir === 'down' && links.some(link => link.from === id) ? 'right' : 'bottom';
     const size = (id: string) => {
-      const led = this.ledBy(id)
-        .filter(key => this.ownedBy(id).includes(key))
+      const led = infraPlan
+        .ledBy(id)
+        .filter(key => infraPlan.ownedBy(id).includes(key))
         .map(key => view.infraBoxes.get(key) ?? TUNNEL);
       const { w, h } = card(id);
       if (!led.length) return { w, h };
@@ -1798,12 +1384,12 @@ class Board {
     };
     // Queues and outside systems take their place in the flow: who sends, the queue, who reads; who calls out.
     // An app's own queues stay in its stack, as its tunnels do.
-    const owner = new Map(doc.nodes.flatMap(node => this.ownedBy(node.id).map(key => [key, node.id] as const)));
+    const owner = new Map(doc.nodes.flatMap(node => infraPlan.ownedBy(node.id).map(key => [key, node.id] as const)));
     const joined = doc.infra.filter(one => one.type !== 'tunnel' && !owner.has(one.id)).map(one => one.id);
     const onBoard = (id: string) => joined.includes(id) || doc.cards.some(node => node.id === id);
     // A link to or from an app's own queue is the app's: whoever reads that queue comes after the app.
     const via = (id: string) => owner.get(id) ?? id;
-    const flows = this.flows
+    const flows = infraPlan.flows
       .map(({ from, to }) => ({ from: via(from), to: via(to) }))
       .filter(({ from, to }) => from !== to && onBoard(from) && onBoard(to));
     const ids = [...doc.nodes.map(node => node.id), ...joined];
@@ -1819,7 +1405,7 @@ class Board {
       Object.entries(laid.at).map(([id, { x, y }]) => [id, { x: x + PAD + 40, y: y + PAD + 40 }]),
     );
     const keep = Object.fromEntries(
-      doc.nodes.filter(node => this.ownedBy(node.id).length).map(node => [node.id, reserved(node.id)]),
+      doc.nodes.filter(node => infraPlan.ownedBy(node.id).length).map(node => [node.id, reserved(node.id)]),
     );
     const cables: Cable[] = links.map(link => ({ ...link, ...sidesFor(placed, link, dir, card, keep) }));
     orderSlots(cables, id => ({ ...(placed[id] ?? { x: 0, y: 0 }), ...card(id) }));
@@ -1834,6 +1420,100 @@ class Board {
     return true;
   }
 
+  // What the board's apps reach, its planned infra and what is picked, until each caller reads them from their stores.
+  get env(): string {
+    return stack.env;
+  }
+  set env(value: string) {
+    stack.env = value;
+  }
+  get protected(): boolean {
+    return stack.protected;
+  }
+  get facts() {
+    return reach.facts;
+  }
+  tunnelsOf: typeof reach.tunnelsOf = (...args) => reach.tunnelsOf(...args);
+  commandsOf: typeof reach.commandsOf = (...args) => reach.commandsOf(...args);
+  queueName: typeof reach.queueName = (...args) => reach.queueName(...args);
+  switchesOver: typeof reach.switchesOver = (...args) => reach.switchesOver(...args);
+  localLibraries: typeof reach.localLibraries = (...args) => reach.localLibraries(...args);
+  borrowsTunnels: typeof reach.borrowsTunnels = (...args) => reach.borrowsTunnels(...args);
+  queuesOf: typeof reach.queuesOf = (...args) => reach.queuesOf(...args);
+  jobsSharing: typeof reach.jobsSharing = (...args) => reach.jobsSharing(...args);
+  databasesOf: typeof reach.databasesOf = (...args) => reach.databasesOf(...args);
+  useOf: typeof reach.useOf = (...args) => reach.useOf(...args);
+  tunnelOf: typeof reach.tunnelOf = (...args) => reach.tunnelOf(...args);
+  databaseName: typeof reach.databaseName = (...args) => reach.databaseName(...args);
+  deployedCalls: typeof reach.deployedCalls = (...args) => reach.deployedCalls(...args);
+  ledBy: typeof infraPlan.ledBy = (...args) => infraPlan.ledBy(...args);
+  ownedBy: typeof infraPlan.ownedBy = (...args) => infraPlan.ownedBy(...args);
+  tunnelShown: typeof infraPlan.tunnelShown = (...args) => infraPlan.tunnelShown(...args);
+  showTunnel: typeof infraPlan.showTunnel = (...args) => {
+    infraPlan.showTunnel(...args);
+  };
+  showTunnelFor: typeof infraPlan.showTunnelFor = (...args) => {
+    infraPlan.showTunnelFor(...args);
+  };
+  infraSide: typeof infraPlan.infraSide = (...args) => infraPlan.infraSide(...args);
+  showQueues: typeof infraPlan.showQueues = (...args) => {
+    infraPlan.showQueues(...args);
+  };
+  tunnelPath: typeof infraPlan.tunnelPath = (...args) => infraPlan.tunnelPath(...args);
+  dimmed: typeof focus.dimmed = (...args) => focus.dimmed(...args);
+  lit: typeof focus.lit = (...args) => focus.lit(...args);
+  dimmedLink: typeof focus.dimmedLink = (...args) => focus.dimmedLink(...args);
+  selectAll: typeof focus.selectAll = (...args) => {
+    focus.selectAll(...args);
+  };
+  pickNone: typeof focus.pickNone = (...args) => {
+    focus.pickNone(...args);
+  };
+  pick: typeof focus.pick = (...args) => {
+    focus.pick(...args);
+  };
+  get plan(): typeof infraPlan.plan {
+    return infraPlan.plan;
+  }
+  get boardQueues(): typeof infraPlan.boardQueues {
+    return infraPlan.boardQueues;
+  }
+  get boardDatabases(): typeof infraPlan.boardDatabases {
+    return infraPlan.boardDatabases;
+  }
+  get shownPlan(): typeof infraPlan.shownPlan {
+    return infraPlan.shownPlan;
+  }
+  get flows(): typeof infraPlan.flows {
+    return infraPlan.flows;
+  }
+  get links(): typeof infraPlan.links {
+    return infraPlan.links;
+  }
+  get panelCard(): typeof focus.panelCard {
+    return focus.panelCard;
+  }
+  get focus(): typeof focus.focus {
+    return focus.focus;
+  }
+  get rowY(): typeof infraPlan.rowY {
+    return infraPlan.rowY;
+  }
+  set rowY(value: typeof infraPlan.rowY) {
+    infraPlan.rowY = value;
+  }
+  get hovered(): typeof focus.hovered {
+    return focus.hovered;
+  }
+  set hovered(value: typeof focus.hovered) {
+    focus.hovered = value;
+  }
+  get selecting(): typeof focus.selecting {
+    return focus.selecting;
+  }
+  set selecting(value: typeof focus.selecting) {
+    focus.selecting = value;
+  }
   // How the board is shown, until each caller reads it from the view and mode stores.
   get live(): boolean {
     return modes.live;

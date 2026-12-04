@@ -7,8 +7,55 @@ import { of as kindOf } from '../../src/core/kinds/kinds.ts';
 import { isProtected } from '../../src/core/run/plan.ts';
 import type { StoredPreset } from '../../src/core/boards/presets.ts';
 import type { Registry } from '../../src/engine/files/data.ts';
-import type { Loaded } from '../page/data.ts';
-import type { KnownStack, StackApp } from '../board/types.ts';
+import type { Loaded } from './data.ts';
+
+/** A stack on this machine. */
+export interface KnownStack {
+  dir: string;
+  path: string;
+  name: string;
+  apps: number;
+  envs: string[];
+  shared: boolean;
+  linked?: string;
+}
+
+export interface StackApp {
+  id: string;
+  name: string;
+  kind: string;
+  kindLabel: string;
+  /** Its repository, as owner/name. */
+  slug: string;
+  /** The parts of the stack it is in, by id; none shows it in every area. */
+  areas: string[];
+  cloned: boolean;
+  /** Its clone's folder, when cloned. */
+  path: string;
+  /** Why it does not run on this machine. */
+  outside?: string;
+  /** A scheduled job: its schedule per environment. It is always the deployed one, so it never goes on a board. */
+  schedule?: Record<string, string>;
+  /** The apps the stack says it calls, and the calls found in its code. */
+  calls: string[];
+  /** Only the calls the stack itself records. */
+  known: string[];
+  /** Whether anything can call it: it serves, or some app is known to call it. */
+  answers: boolean;
+  /** Whether it has a local address of its own to ask for an answer. */
+  serves: boolean;
+  /** Who may start it and, for a mobile app, on what. */
+  runIn: readonly (readonly [string, string])[];
+  platforms: readonly (readonly [string, string])[];
+  /** The clone's branch, its other branches, and how many files it has changed. */
+  current: string;
+  branches: string[];
+  dirty: number;
+  /** What its clone has that the repo's main branch does not, in words; empty when nothing. */
+  changed: string;
+  /** The libraries it depends on that are cloned here, and where. */
+  libraries: { name: string; path: string }[];
+}
 
 class Stack {
   /** The stack's name; empty until it is read. */
@@ -33,6 +80,10 @@ class Stack {
   resolved = $state.raw<Registry | undefined>();
   /** The protected environments (production, usually): local code runs against their real data. */
   guarded = $state.raw<string[]>([]);
+  /** The environment the board runs against; empty until the board is opened. */
+  env = $state('');
+  /** A protected environment: local code runs against its real data. */
+  protected = $derived(this.guarded.includes(this.env));
   /** Why the stack cannot be read in this Koppler's format: it is from a newer one. */
   formatError = $state('');
   /** The stack's areas, by id, in its order. */
