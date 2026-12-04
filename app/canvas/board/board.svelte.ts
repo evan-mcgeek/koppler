@@ -1,18 +1,14 @@
 // The board: cards and cables as Svelte Flow holds them, and the socket behaviour on top (drawing a cable through
 // waypoints, sliding an end along its side). The geometry is core/cables and core/arrange, unchanged.
-import { resolveExpressions } from '../../src/core/stack/expressions.ts';
 import { editFeature, featureOf, withoutComments, type Feature } from '../../src/core/boards/feature.ts';
 import { databasesOf, withDatabases } from '../../src/core/stack/databases.ts';
 import { scheduleWords } from '../../src/core/stack/schedule.ts';
-import { changedNote } from '../../src/core/map/discover.ts';
 import { BOARD_FORMAT, PRESET_VERSION } from '../../src/core/stack/migrations/board/index.ts';
 import { BOARD_FILE_FORMAT, migrateBoardFile } from '../../src/core/stack/migrations/board-file/index.ts';
-import { migrateStack } from '../../src/core/stack/migrations/stack/index.ts';
 import { sidesFor, type Point, type Side } from '../../src/core/map/arrange.ts';
 import { layOut, type Direction } from '../../src/core/map/layout.ts';
 import { endOffsets, orderSlots, sidePoint, SIDES, type Box, type Cable } from '../../src/core/map/cables.ts';
-import { of as kindOf } from '../../src/core/kinds/kinds.ts';
-import { isProtected, LOCAL_QUEUE_TYPES, queuesOf } from '../../src/core/run/plan.ts';
+import { LOCAL_QUEUE_TYPES, queuesOf } from '../../src/core/run/plan.ts';
 import { planTunnels, tunnelKind, type Tunnel } from '../../src/core/run/ports.ts';
 import {
   check,
@@ -28,6 +24,7 @@ import type { Registry } from '../../src/engine/files/data.ts';
 import { load, post, save, type Loaded, type SavedBoard } from '../page/data.ts';
 import { toasts } from '../page/toast.svelte.ts';
 import { engine } from './elk.ts';
+import { stack } from '../stacks/stack.svelte.ts';
 import { notesOf, discoverOf, discoverKept, layoutOf, placeIn, keptCable, card, keptLayout } from './kept.ts';
 import {
   type CableEdge,
@@ -57,14 +54,7 @@ import {
 const unselected = <T extends { selected?: boolean }>(one: T): T => (one.selected ? { ...one, selected: false } : one);
 
 class Board {
-  /** The stack's name and the environment the board runs against; empty until the board is opened. */
-  stack = $state('');
-  /** The folder of the stack in use. */
-  dir = $state('');
-  /** No stack yet: the page asks for one. */
-  setup = $state(false);
-  /** The stacks found on this machine, for choosing one when there is none. */
-  known = $state.raw<KnownStack[]>([]);
+  /** The environment the board runs against; empty until the board is opened. */
   env = $state('');
   nodes = $state.raw<CardNode[]>([]);
   #cards: CardNode[] = [];
@@ -84,8 +74,7 @@ class Board {
   /** The cable under the pointer: a click unplugs it. */
   hovered = $state.raw<string | null>(null);
   /** A protected environment (production, usually): local code runs against its real data. */
-  #guarded = $state.raw<string[]>([]);
-  protected = $derived(this.#guarded.includes(this.env));
+  protected = $derived(stack.guarded.includes(this.env));
   /** Set by the flow once it is up. */
   toFlow: (at: Point) => Point = at => at;
   zoom: () => number = () => 1;
@@ -174,18 +163,12 @@ class Board {
       ),
     ),
   );
-  /** The stack as written, with its expressions resolved; the board reads it with each database folded into its apps. */
-  #resolved = $state.raw<Registry | undefined>();
-  /** The stack's areas, by id, in its order. */
-  get areas(): Record<string, { name: string }> {
-    return this.#resolved?.areas ?? {};
-  }
   // A database on this Mac brings no tunnel or hosts entry.
   /** The stack's facts, as Discover reads them. */
   get facts() {
     return this.#registry;
   }
-  #registry = $derived(this.#resolved && withDatabases(this.#resolved, new Set(Object.keys(this.databases))));
+  #registry = $derived(stack.resolved && withDatabases(stack.resolved, new Set(Object.keys(this.databases))));
   /** The apps whose new tunnel cards still wait for their real place. */
   unplaced = $state.raw<string[]>([]);
 
@@ -197,7 +180,7 @@ class Board {
   tunnelsOf(id: string) {
     if (this.#mock(id)) return [];
     const app = this.#registry?.apps[id];
-    const own = this.env !== this.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
+    const own = this.env !== stack.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
     // A port that is not a number (a broken or hostile stack file) never reaches the page.
     return (own ?? app?.prereqs ?? []).flatMap(need => {
       const { tunnel, port } = need;
@@ -207,9 +190,9 @@ class Board {
   /** The stack path of an app's need for a tunnel to a host, on the board's environment. */
   tunnelPath(id: string, host: string): string {
     const [database] = this.#behind(host);
-    if (database) return `databases.${database}${this.env !== this.envs[0] ? `.envs.${this.env}` : ''}`;
+    if (database) return `databases.${database}${this.env !== stack.envs[0] ? `.envs.${this.env}` : ''}`;
     const app = this.#registry?.apps[id];
-    const own = this.env !== this.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
+    const own = this.env !== stack.envs[0] ? app?.envs?.[this.env]?.prereqs : undefined;
     const at = (own ?? app?.prereqs ?? []).findIndex(need => need.tunnel === host);
     return `apps.${id}.${own ? `envs.${this.env}.` : ''}prereqs[${String(at)}]`;
   }
@@ -295,14 +278,14 @@ class Board {
   switchesOver(id: string): boolean {
     if (this.#mock(id)) return false;
     const branch = this.cards.find(node => node.id === id)?.data.branch;
-    const app = this.app(id);
+    const app = stack.app(id);
     return !!(branch && app?.current && branch !== app.current && app.dirty);
   }
 
   /** The libraries a card runs with the local copy of, among the ones cloned here. */
   localLibraries(id: string): string[] {
     const chosen = this.cards.find(node => node.id === id)?.data.libraries ?? [];
-    const here = this.app(id)?.libraries ?? [];
+    const here = stack.app(id)?.libraries ?? [];
     return chosen.filter(name => here.some(library => library.name === name));
   }
 
@@ -311,7 +294,7 @@ class Board {
    * environment has one: it would run on another environment's.
    */
   borrowsTunnels(id: string): boolean {
-    if (this.env === this.envs[0]) return false;
+    if (this.env === stack.envs[0]) return false;
     const app = this.#registry?.apps[id];
     const own = app?.envs?.[this.env]?.prereqs ?? [];
     const hidden = this.cards.find(node => node.id === id)?.data.hideTunnels;
@@ -333,9 +316,9 @@ class Board {
    * job uses too, with those jobs and their schedules here. A local one is out of the jobs' reach, so it is left out.
    */
   jobsSharing(id: string): { store: string; card: string; jobs: { id: string; name: string; when: string }[] }[] {
-    const stack = this.#resolved;
-    if (!stack) return [];
-    const jobs = Object.entries(stack.apps).filter(([, app]) => app.schedule);
+    const resolved = stack.resolved;
+    if (!resolved) return [];
+    const jobs = Object.entries(resolved.apps).filter(([, app]) => app.schedule);
     if (!jobs.length) return [];
     const using = (uses: (job: string) => boolean) =>
       jobs
@@ -347,36 +330,36 @@ class Board {
         .map(database => ({
           store: this.databaseName(database),
           card: `database:${database}`,
-          jobs: using(job => databasesOf(stack, job).includes(database)),
+          jobs: using(job => databasesOf(resolved, job).includes(database)),
         })),
       ...this.queuesOf(id)
         .filter(queue => this.queues[queue] !== 'local')
         .map(queue => ({
-          store: stack.queues?.[queue]?.name ?? queue,
+          store: resolved.queues?.[queue]?.name ?? queue,
           card: `queue:${queue}`,
-          jobs: using(job => queuesOf(stack, job).includes(queue)),
+          jobs: using(job => queuesOf(resolved, job).includes(queue)),
         })),
     ].filter(one => one.jobs.length);
   }
   /** An app's databases that the stack describes. */
   databasesOf(id: string): string[] {
-    return this.#mock(id) || !this.#resolved ? [] : databasesOf(this.#resolved, id);
+    return this.#mock(id) || !stack.resolved ? [] : databasesOf(stack.resolved, id);
   }
   /** Where a database is reached on the board's environment: its tunnel and port. */
   #reach(database: string) {
-    const one = this.#resolved?.databases?.[database];
-    return this.env === this.envs[0] ? one : one?.envs?.[this.env];
+    const one = stack.resolved?.databases?.[database];
+    return this.env === stack.envs[0] ? one : one?.envs?.[this.env];
   }
   /** How an app reaches a database: the setting Koppler points, or the code change it makes for a local run. */
   useOf(app: string, database: string) {
-    return this.#resolved?.apps[app]?.uses?.[database];
+    return stack.resolved?.apps[app]?.uses?.[database];
   }
   /** The host of the tunnel a database is reached through on the board's environment. */
   tunnelOf(database: string): string | undefined {
     return this.#reach(database)?.tunnel;
   }
   databaseName(id: string): string {
-    return this.#resolved?.databases?.[id]?.name ?? id;
+    return stack.resolved?.databases?.[id]?.name ?? id;
   }
   /** The databases behind a tunnel, deployed or not, that apps on the board use. */
   #behind(host: string): string[] {
@@ -384,7 +367,7 @@ class Board {
   }
   /** The databases the board's apps use, with the apps on the board that use each. */
   boardDatabases = $derived.by(() =>
-    Object.keys(this.#resolved?.databases ?? {}).flatMap(id => {
+    Object.keys(stack.resolved?.databases ?? {}).flatMap(id => {
       const apps = this.cards.filter(node => this.databasesOf(node.id).includes(id)).map(node => node.id);
       return apps.length ? [{ id, apps }] : [];
     }),
@@ -409,8 +392,8 @@ class Board {
   /** Whether an app's line to a tunnel card is drawn: it needs the tunnel itself, or one of its databases goes through it. */
   #drawsTunnel(app: string, host: string): boolean {
     const own = this.databasesOf(app).filter(one => this.#reach(one)?.tunnel === host);
-    const raw = this.#resolved?.apps[app];
-    const needs = (this.env !== this.envs[0] ? raw?.envs?.[this.env]?.prereqs : undefined) ?? raw?.prereqs ?? [];
+    const raw = stack.resolved?.apps[app];
+    const needs = (this.env !== stack.envs[0] ? raw?.envs?.[this.env]?.prereqs : undefined) ?? raw?.prereqs ?? [];
     return needs.some(need => need.tunnel === host) || own.some(one => this.tunnelShown(app, one));
   }
   /** Shows or hides the tunnel card on an app's cables to every database of it behind that tunnel. */
@@ -505,9 +488,9 @@ class Board {
   /** The apps this one still calls in the deployed environment: the calls the stack knows that have no cable. */
   deployedCalls(id: string): StackApp[] {
     if (this.#mock(id)) return [];
-    const called = this.app(id)?.calls ?? [];
+    const called = stack.app(id)?.calls ?? [];
     return called.flatMap(to => {
-      const app = this.app(to);
+      const app = stack.app(to);
       return app && !app.outside && !this.edges.some(edge => edge.id === `${id}>${to}`) ? [app] : [];
     });
   }
@@ -736,7 +719,7 @@ class Board {
       if (!kept && !at[id]) fresh.push(apps[0] ?? '');
       const host = this.#reach(database)?.tunnel;
       const tunnel = host ? this.plan.find(one => one.host === host) : undefined;
-      const kind = this.#resolved?.databases?.[database]?.kind ?? '';
+      const kind = stack.resolved?.databases?.[database]?.kind ?? '';
       return {
         ...(kept as DatabaseNode | undefined),
         id,
@@ -1052,7 +1035,7 @@ class Board {
   doors = $state.raw<{ run?: string | undefined; discover?: string | undefined }>({});
   /** A board of yours or the team's, by name; yours first. */
   boardNamed(name: string | undefined): StoredPreset | undefined {
-    return name === undefined ? undefined : [...this.own, ...this.team].find(one => one.name === name);
+    return name === undefined ? undefined : [...this.own, ...stack.team].find(one => one.name === name);
   }
   /** The run board Run was last on, or a new one. A feature board in its place is never left running anything. */
   #backToRun(): void {
@@ -1207,14 +1190,10 @@ class Board {
   name = $state<string | null>(null);
   /** The user's own boards, as they are stored. */
   own = $state.raw<StoredPreset[]>([]);
-  /** The boards the stack carries for the team. */
-  get team(): StoredPreset[] {
-    return (this.#registry?.presets ?? []) as StoredPreset[];
-  }
   /** Set when a board was just opened: once its cards have their sizes it is arranged, or only brought into view. */
   opened = $state<'arrange' | 'fit' | null>(null);
   #facts(): StackFacts {
-    const app = (id: string) => this.app(id);
+    const app = (id: string) => stack.app(id);
     return {
       known: id => !!app(id),
       cloned: id => !!app(id)?.cloned,
@@ -1238,7 +1217,7 @@ class Board {
     return withHidden(
       this.#stored(),
       { ...this.#onScreen(name), layout: keptLayout(this.nodes, this.infra, this.edges) },
-      id => !!this.app(id)?.cloned,
+      id => !!stack.app(id)?.cloned,
     );
   }
   /** What is on screen as a board: what runs and how, and the cables. */
@@ -1295,7 +1274,7 @@ class Board {
       return;
     }
     if (!this.nodes.length && !this.feature) return;
-    const team = this.team.find(one => one.name === this.name);
+    const team = stack.team.find(one => one.name === this.name);
     if (team) {
       // Kept when it changes: branches, notes, how apps run and a feature's steps count, where cards sit does not.
       const told = (preset: { nodes: unknown; edges: { from: string; to: string }[]; feature?: unknown }) =>
@@ -1326,14 +1305,14 @@ class Board {
   #teamSending = false;
   /** A team board as it is now, replacing the one of that name in the stack, or taking it out (null). */
   #putTeam(name: string, preset: StoredPreset | null): void {
-    const stack = this.#resolved;
-    const at = this.team.findIndex(one => one.name === name);
+    const resolved = stack.resolved;
+    const at = stack.team.findIndex(one => one.name === name);
     // The board as it is already kept is not kept again: a save that changes nothing ends here.
-    if (!stack || at < 0 || JSON.stringify(preset) === JSON.stringify(this.team[at])) return;
+    if (!resolved || at < 0 || JSON.stringify(preset) === JSON.stringify(stack.team[at])) return;
     const presets = preset
-      ? this.team.map((one, n) => (n === at ? preset : one))
-      : this.team.filter((_, n) => n !== at);
-    this.#resolved = { ...stack, presets: presets as Registry['presets'] };
+      ? stack.team.map((one, n) => (n === at ? preset : one))
+      : stack.team.filter((_, n) => n !== at);
+    stack.resolved = { ...resolved, presets: presets as Registry['presets'] };
     // A board changed again before it was sent goes once, as it is now.
     const waiting = this.#teamWaiting.find(one => one.preset?.name === name);
     if (waiting) waiting.preset = preset;
@@ -1356,7 +1335,7 @@ class Board {
   }
   /** A board name no board has yet. */
   uniqueName(base: string): string {
-    const taken = new Set([...this.team, ...this.own].map(one => one.name));
+    const taken = new Set([...stack.team, ...this.own].map(one => one.name));
     let name = base;
     for (let count = 2; taken.has(name); count++) name = `${base} (${String(count)})`;
     return name;
@@ -1369,11 +1348,11 @@ class Board {
   rename(to: string): string | null {
     const name = to.trim().slice(0, 80);
     const from = this.name;
-    const team = this.own.some(one => one.name === from) ? undefined : this.team.find(one => one.name === from);
+    const team = this.own.some(one => one.name === from) ? undefined : stack.team.find(one => one.name === from);
     if (!team && !this.own.some(one => one.name === from)) return 'Keep the board first: put an app on it.';
     if (!name) return 'Give the board a name first.';
     if (name === from) return null;
-    if ([...this.team, ...this.own].some(one => one.name === name))
+    if ([...stack.team, ...this.own].some(one => one.name === name))
       return `A board is already called ${name}. Pick another name.`;
     if (team) this.#putTeam(team.name, { ...team, name });
     else this.own = this.own.map(one => (one.name === from ? { ...one, name } : one));
@@ -1391,7 +1370,7 @@ class Board {
   }
   /** Moves a board to the recently deleted, a team board out of the stack; the board on screen empties when it is that one. */
   deleteBoard(name: string): void {
-    const gone = this.own.find(one => one.name === name) ?? this.team.find(one => one.name === name);
+    const gone = this.own.find(one => one.name === name) ?? stack.team.find(one => one.name === name);
     if (!gone) return;
     if (this.own.includes(gone)) this.own = this.own.filter(one => one !== gone);
     else this.#putTeam(name, null);
@@ -1446,7 +1425,7 @@ class Board {
   keptForTeam(at: number, preset: StoredPreset): void {
     const presets = [...((this.#registry?.presets ?? []) as StoredPreset[])];
     presets[at] = preset;
-    if (this.#resolved) this.#resolved = { ...this.#resolved, presets: presets as Registry['presets'] };
+    if (stack.resolved) stack.resolved = { ...stack.resolved, presets: presets as Registry['presets'] };
     this.own = this.own.filter(one => one.name !== preset.name);
   }
   asShared(preset: StoredPreset): string {
@@ -1461,7 +1440,7 @@ class Board {
   scratch = $state(false);
   /** One app on a board of its own. Gives the board that was on screen, to go back to. */
   alone(id: string): StoredPreset | undefined {
-    const back = [...this.own, ...this.team].find(one => one.name === this.name);
+    const back = [...this.own, ...stack.team].find(one => one.name === this.name);
     this.newBoard();
     this.scratch = true;
     this.add(id);
@@ -1557,7 +1536,7 @@ class Board {
 
   /** An app's card as a board opens it: how it runs, its branch and note, and what it shows. */
   #opened(id: string, node: OpenedNode, at: Point): CardNode[] {
-    const app = this.app(id);
+    const app = stack.app(id);
     if (!app || app.schedule) return [];
     const chosen = {
       ...node,
@@ -1574,16 +1553,6 @@ class Board {
     this.edges = [];
   }
 
-  /** Every app of the stack, as the side panel lists it. */
-  apps = $state.raw<StackApp[]>([]);
-  /** The stack's apps by id. */
-  readonly #byId = $derived(new Map(this.apps.map(app => [app.id, app])));
-  app = (id: string): StackApp | undefined => this.#byId.get(id);
-  /** An app's name, or the id when the stack has no such app. */
-  nameOf = (id: string): string => this.#byId.get(id)?.name ?? id;
-  envs = $state.raw<string[]>([]);
-  /** The folders clones are looked for in, for the "not cloned" hint. */
-  roots = $state.raw<string[]>([]);
   /** Set by the flow once it is up: the board's place on the page, and a way to bring a card to its middle. */
   area: () => DOMRect = () => new DOMRect();
   show: (id: string) => void = () => undefined;
@@ -1599,7 +1568,7 @@ class Board {
     this.commit();
     let sent = JSON.stringify(this.saved());
     await save(JSON.parse(sent) as SavedBoard);
-    const [dir, asked] = [this.dir, this.#looking()];
+    const [dir, asked] = [stack.dir, this.#looking()];
     let loaded = await load();
     // A change made while it was read is not lost: it is saved, and read back with the rest.
     for (let tries = 0; loaded && tries < 3; tries++) {
@@ -1614,61 +1583,20 @@ class Board {
     const now = this.#looking();
     this.open(loaded);
     // A view picked while the stack was read again stays picked, unless another stack came back.
-    if (this.dir !== dir || JSON.stringify(now) === JSON.stringify(asked)) return;
+    if (stack.dir !== dir || JSON.stringify(now) === JSON.stringify(asked)) return;
     this.view = now.view;
     if (now.discovering) this.goDiscover();
     else this.discovering = false;
   }
   #looking = () => ({ discovering: this.discovering, view: this.view });
-  /** Why the stack cannot be read in this Koppler's format: it is from a newer one. */
-  formatError = $state('');
   /** Puts the board the server kept on screen: the stack's apps where they were left, and their cables. */
-  open({ stack: written, clones, roots, saved: kept }: Loaded): void {
-    // Read in this Koppler's format, which the server has written the files in already.
-    const migrated = migrateStack(written);
-    this.formatError = migrated.error ?? '';
-    const raw = (migrated.value ?? written) as Registry;
+  open(loaded: Loaded): void {
+    stack.read(loaded);
+    const { saved: kept } = loaded;
     const file = kept ? migrateBoardFile(kept) : undefined;
     const saved: SavedBoard | null = file?.value ?? kept;
-    // The board works with the facts; Settings edits the stack as written.
-    const stack = withDatabases(resolveExpressions(raw));
-    this.#resolved = resolveExpressions(raw);
-    this.#guarded = stack.envs.filter(env => isProtected(stack, env));
-    this.stack = stack.name ?? '';
-    this.dir = (stack.source ?? '').replace(/\/stack\.json$/, '');
-    this.setup = !!stack.setup;
-    this.known = (stack as { stacks?: KnownStack[] }).stacks ?? [];
-    this.envs = stack.envs;
     this.env = saved?.env ?? stack.envs[0] ?? '';
-    this.roots = roots;
-    this.apps = Object.entries(stack.apps).map(([id, app]) => ({
-      id,
-      name: app.name,
-      kind: app.kind,
-      kindLabel: kindOf(app, stack).label,
-      slug: app.slug ?? '',
-      areas: app.areas ?? [],
-      cloned: !!clones[id],
-      path: clones[id]?.path ?? '',
-      calls: [...new Set([...Object.keys(app.consumes ?? {}), ...Object.keys(stack.found?.[id] ?? {})])],
-      known: Object.keys(app.consumes ?? {}),
-      answers:
-        kindOf(app, stack).serves ||
-        Object.entries(stack.apps).some(
-          ([from, other]) => from !== id && (other.consumes?.[id] ?? stack.found?.[from]?.[id]),
-        ),
-      serves: !!app.url,
-      runIn: [...kindOf(app, stack).runIn, ...(app.mock?.length ? [['mock', 'Mock'] as const] : [])],
-      platforms: kindOf(app, stack).platforms ?? [],
-      current: clones[id]?.branch ?? '',
-      branches: clones[id]?.branches ?? [],
-      dirty: clones[id]?.dirty ?? 0,
-      changed: changedNote(clones[id] ?? {}),
-      libraries: (clones[id]?.libraries ?? []).map(({ name, path }) => ({ name, path })),
-      ...(app.outside && { outside: typeof app.outside === 'string' ? app.outside : 'an outside system' }),
-      ...(app.schedule && { schedule: app.schedule }),
-    }));
-    this.nodes = this.apps.flatMap(app => {
+    this.nodes = stack.apps.flatMap(app => {
       const at = saved?.nodes?.[app.id];
       return at && !app.schedule ? [card(app, { x: at.x, y: at.y }, at)] : [];
     });
@@ -1751,7 +1679,7 @@ class Board {
   /** The apps of the board on screen it keeps hidden: this stack has no clone of them, or no such app. */
   get hidden(): string[] {
     const on = new Set(this.nodes.map(({ id }) => id));
-    return Object.keys(this.#stored()?.nodes ?? {}).filter(id => !on.has(id) && !this.app(id)?.cloned);
+    return Object.keys(this.#stored()?.nodes ?? {}).filter(id => !on.has(id) && !stack.app(id)?.cloned);
   }
   /** Takes apps kept hidden off the board on screen, where it is kept. */
   dropHidden(ids: string[]): void {
@@ -1763,7 +1691,7 @@ class Board {
   }
   /** The board on screen as it is kept, the user's own before the team's. */
   #stored(): StoredPreset | undefined {
-    return [...this.own, ...this.team].find(one => one.name === this.name);
+    return [...this.own, ...stack.team].find(one => one.name === this.name);
   }
 
   /** Keeps the board on screen where it lives, before it is saved. */
@@ -1821,7 +1749,7 @@ class Board {
       preset: this.name,
       presets: this.own,
       seen: this.#seen,
-      stack: this.dir,
+      stack: stack.dir,
       trash: this.trash,
       recent: this.recent,
       scratch: this.scratch || undefined,
@@ -1891,7 +1819,7 @@ class Board {
 
   /** Puts an app on the board: where it is dropped, its header under the pointer, or else in the first empty spot of what is on screen, scanning rows from the top left. */
   add(id: string, dropped?: Point): void {
-    const app = this.app(id);
+    const app = stack.app(id);
     if (!app || app.outside || app.schedule || !app.cloned || this.nodes.some(node => node.id === id)) return;
     if (dropped) {
       const at = this.toFlow(dropped);
@@ -1968,13 +1896,13 @@ class Board {
   /** Leaves an app out of the log of every app, or brings it back. */
   /** The app's name in the log of every app: the user's own short one, else its name. */
   logName(id: string): string {
-    return this.logAliases[id] ?? this.nameOf(id);
+    return this.logAliases[id] ?? stack.nameOf(id);
   }
   /** Gives an app a short name of the user's own in the log of every app; an empty one goes back to its name. */
   aliasLog(id: string, alias: string): void {
     const { [id]: _was, ...others } = this.logAliases;
     const name = alias.trim().slice(0, 24);
-    this.logAliases = name && name !== this.nameOf(id) ? { ...others, [id]: name } : others;
+    this.logAliases = name && name !== stack.nameOf(id) ? { ...others, [id]: name } : others;
   }
   /** A note for the agent on a card that is not an app; an empty one is taken off. */
   noteCard(id: string, note: string): void {
@@ -2000,7 +1928,7 @@ class Board {
    * it may call that do not call it; and the apps it is cabled to.
    */
   cablesOf(id: string): { can: StackApp[]; wired: StackApp[] } {
-    const app = (which: string) => this.app(which);
+    const app = (which: string) => stack.app(which);
     const others = this.cards.flatMap(node => (node.id === id ? [] : (app(node.id) ?? [])));
     const wired = others.filter(other => this.edges.some(edge => edge.id === `${id}>${other.id}`));
     const free = others.filter(other => !wired.includes(other));
@@ -2038,12 +1966,12 @@ class Board {
     if (this.name !== name) {
       const stored =
         this.own.find(one => one.name === name) ??
-        this.team.find(one => one.name === name) ??
+        stack.team.find(one => one.name === name) ??
         (create ? { name, version: PRESET_VERSION, koppler: BOARD_FORMAT.version, nodes: {}, edges: [] } : undefined);
       if (!stored) return false;
       const changed = { ...editPreset(stored, change), name };
       if (JSON.stringify(changed) === JSON.stringify(stored)) return false;
-      if (this.team.includes(stored)) this.#putTeam(name, changed);
+      if (stack.team.includes(stored)) this.#putTeam(name, changed);
       else if (this.own.includes(stored)) this.own = this.own.map(one => (one === stored ? changed : one));
       else this.own = [...this.own, changed];
       return true;
@@ -2141,6 +2069,40 @@ class Board {
     this.infra = cards;
     return true;
   }
+
+  // The stack's facts, until each caller reads them from the stack store.
+  get stack(): string {
+    return stack.name;
+  }
+  get dir(): string {
+    return stack.dir;
+  }
+  get setup(): boolean {
+    return stack.setup;
+  }
+  get known(): KnownStack[] {
+    return stack.known;
+  }
+  get envs(): string[] {
+    return stack.envs;
+  }
+  get roots(): string[] {
+    return stack.roots;
+  }
+  get apps(): StackApp[] {
+    return stack.apps;
+  }
+  get areas(): Record<string, { name: string }> {
+    return stack.areas;
+  }
+  get team(): StoredPreset[] {
+    return stack.team;
+  }
+  get formatError(): string {
+    return stack.formatError;
+  }
+  app = (id: string): StackApp | undefined => stack.app(id);
+  nameOf = (id: string): string => stack.nameOf(id);
 }
 
 export const board = new Board();
