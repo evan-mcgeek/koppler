@@ -6,7 +6,7 @@ import { withDatabases } from './core/databases.ts';
 import { resolveExpressions } from './core/expressions.ts';
 import { migrateStack } from './core/migrations/stack/index.ts';
 import { fail } from './failure.ts';
-import { upgradeBoardFile, upgradeStack, type Upgrade } from './core/migrations/files.ts';
+import { upgradeBoardFile, upgradeStack, type Upgrade } from './core/upgrade.ts';
 import { readUpgraded } from './upgraded.ts';
 import type { Stack } from './core/stack.ts';
 import { locked, readJson, writeJson } from './json-files.ts';

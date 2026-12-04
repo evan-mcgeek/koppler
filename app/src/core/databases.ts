@@ -1,6 +1,28 @@
 // The databases an app uses become its own needs: the tunnel to each and the hosts entry its connection settings dial,
 // per environment, so everything that reads an app's needs keeps working unchanged.
-import type { Database, Prereq } from './stack.ts';
+
+/** Where a database is reached on one environment, as the stack says. */
+interface Reach {
+  tunnel?: string | undefined;
+  port?: number | undefined;
+  cmd?: string | undefined;
+  hosts?: string | undefined;
+}
+interface Database extends Reach {
+  name?: string | undefined;
+  kind?: string | undefined;
+  envs?: Record<string, Reach> | undefined;
+}
+/** A need a database brings: a tunnel, or the hosts entry the app's settings dial. */
+interface Prereq {
+  tunnel?: string | undefined;
+  port?: number | undefined;
+  what?: string | undefined;
+  cmd?: string | undefined;
+  env?: string | undefined;
+  hosts?: string | undefined;
+  note?: string | undefined;
+}
 
 interface Stackish {
   envs: readonly string[];

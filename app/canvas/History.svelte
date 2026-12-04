@@ -2,7 +2,7 @@
   import { opens } from './bar.svelte.ts';
   // Every run and Stop, and how it ended; what stopped outside a run is told among them. Newest first, this session's
   // on top and older ones folded under "Earlier".
-  import { VERSION } from '../src/core/presets.ts';
+  import { PRESET_VERSION } from '../src/core/migrations/board/index.ts';
   import { openBoard } from './boards.ts';
   import HistoryRow from './HistoryRow.svelte';
   import { live, type Run } from './live.svelte.ts';
@@ -46,7 +46,12 @@
   };
   const putBack = (run: Run) => {
     pop?.hidePopover();
-    openBoard({ name: `Run from ${time(run.at)}`, version: VERSION, nodes: run.nodes ?? {}, edges: run.edges ?? [] });
+    openBoard({
+      name: `Run from ${time(run.at)}`,
+      version: PRESET_VERSION,
+      nodes: run.nodes ?? {},
+      edges: run.edges ?? [],
+    });
   };
 </script>
 
