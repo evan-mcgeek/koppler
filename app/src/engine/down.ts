@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { flagValue } from '../cli/output.ts';
+import { flagValue } from './output.ts';
 import { fail, Failure } from '../failure.ts';
 import { readData } from '../data.ts';
 import { tempDir } from '../paths.ts';

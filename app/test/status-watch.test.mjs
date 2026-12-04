@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fromKoppler } from '../dist/server/mobile.js';
+import { fromKoppler } from '../dist/engine/mobile.js';
 import { cableTest } from '../dist/server/cable-test.js';
 import { declaredSecrets } from '../dist/server/secrets.js';
 import { githubFile } from '../dist/github.js';
-import { presetsIn, sanitizeLayout, sanitizePrompt } from '../dist/server/sanitize.js';
+import { presetsIn, sanitizeLayout, sanitizePrompt } from '../dist/core/sanitize.js';
 import { tail } from '../dist/server/logs.js';
 import { test } from 'node:test';
 

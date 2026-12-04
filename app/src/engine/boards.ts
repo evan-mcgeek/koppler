@@ -1,8 +1,9 @@
 // Changing a board from the terminal, where it is kept: one of yours in state.json, a team board in the stack. The
 // change also waits in board-edits.json for an open canvas to make it on its own copy too, so the canvas shows it and
 // never saves its older copy over it.
+import fs from 'node:fs';
 import path from 'node:path';
-import { flagValue } from '../cli/output.ts';
+import { flagValue } from './output.ts';
 import { featureOf, inStack, kindBetween, MAX_NOTE, type FeatureEdit } from '../core/feature.ts';
 import { SUMMARY_WORDS, summaryProblems } from '../core/plain-words.ts';
 import { notRunHere } from '../core/stack.ts';
@@ -17,8 +18,8 @@ import {
   type BoardEdit,
   type StoredPreset,
 } from '../core/presets.ts';
-import { canvas } from '../cli/running.ts';
-import { fetchPresets } from '../server/sanitize.ts';
+import { presetsIn, type Preset } from '../core/sanitize.ts';
+import { githubFile, readFile } from '../github.ts';
 import type { Edge } from '../core/plan.ts';
 import { changeData, readClones, readData, readStack } from '../data.ts';
 import { fail } from '../failure.ts';
@@ -210,14 +211,18 @@ function deleteBoard(name: string): void {
   console.log(`DELETED ${board.name}; Recently deleted in the board picker brings it back.`);
 }
 
-export function boardCommand(args: string[]): void | Promise<void> {
+/** Runs a board command; `board open` gives the board the canvas should open on. */
+export async function boardCommand(args: string[]): Promise<string | undefined> {
   const [what, name] = args;
   foldCopiesHere();
   if (what === 'delete' && name?.trim() && !name.startsWith('-')) {
     deleteBoard(name);
     return;
   }
-  if (what === 'share' && name && !name.startsWith('-')) return share(name);
+  if (what === 'share' && name && !name.startsWith('-')) {
+    await share(name);
+    return;
+  }
   if (what === 'open' && name && !name.startsWith('-')) return openBoard(name, args.includes('--no-open'));
   if (what === 'copy' && name?.trim() && !name.startsWith('-')) {
     copyBoard(name, args);
@@ -397,11 +402,38 @@ function featureEdit(args: string[]): { feature: FeatureEdit } | null {
   return { feature: edit };
 }
 
+const MAX_PRESET_BYTES = 300 * 1024;
+/** The boards in a file on GitHub, read through the user's own gh login (private repos), else as a public file. */
+export async function fetchPresets(
+  link: string,
+): Promise<{ presets: Preset[]; error?: undefined } | { error: string }> {
+  // A board file on this Mac, as `koppler board open` names it: a .json file, of which only the boards are read.
+  const local = path.isAbsolute(link) && link.endsWith('.json');
+  const file = local ? null : githubFile(link);
+  if (!local && !file) return { error: 'Only https links to a file on GitHub, or a board file here, can be opened.' };
+  let body: string | null;
+  try {
+    body = local ? fs.readFileSync(link, 'utf8') : file && (await readFile(file));
+  } catch {
+    body = null;
+  }
+  if (body === null || body.length > MAX_PRESET_BYTES)
+    return { error: 'Could not read that file. Check the link, and that gh is signed in for a private repo.' };
+  let data: unknown;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return { error: 'That file is not JSON.' };
+  }
+  const presets = presetsIn(data);
+  return presets.length ? { presets } : { error: 'No board found in that file.' };
+}
+
 /**
  * `koppler board open <file or link>`: a board from a file here or a link on GitHub joins your boards, and the canvas
  * opens on it. It remembers where it came from, so the canvas can read it again (Reload).
  */
-async function openBoard(where: string, quiet: boolean): Promise<void> {
+async function openBoard(where: string, quiet: boolean): Promise<string | undefined> {
   const source = /^https?:\/\//.test(where) ? where : path.resolve(where);
   if (!/^https?:/.test(source) && !source.endsWith('.json')) fail(`${where}: a board file is a .json file`);
   const read = await fetchPresets(source);
@@ -417,8 +449,8 @@ async function openBoard(where: string, quiet: boolean): Promise<void> {
   });
   enqueue({ board: board.name, edit: {}, preset: board });
   console.log(`OPENED ${board.name} from ${source}`);
-  if (quiet) console.log(`An open canvas shows it; or: koppler canvas --board "${board.name}"`);
-  else await canvas(['--board', board.name]);
+  if (!quiet) return board.name;
+  console.log(`An open canvas shows it; or: koppler canvas --board "${board.name}"`);
 }
 
 /** A change an agent proposed, waiting for the user's answer in the inbox. */

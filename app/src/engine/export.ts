@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { flagValue, positional } from '../cli/output.ts';
+import { flagValue, positional } from './output.ts';
 import { readData, readStack } from '../data.ts';
 import { boardNamed, exportedOf, fileNameOf, type Exported } from '../core/export.ts';
 import type { StoredPreset } from '../core/presets.ts';

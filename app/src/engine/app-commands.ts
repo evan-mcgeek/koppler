@@ -1,7 +1,7 @@
 // `koppler do`: a command an app declares in the stack (Seed, Migrate), run in its clone with its secrets, once the
 // user has allowed the stack's commands. From the canvas, its end is said in the inbox.
 import path from 'node:path';
-import { confirm, flagValue, positional } from '../cli/output.ts';
+import { confirm, flagValue, positional } from './output.ts';
 import { appOn, storeOf } from '../core/stack.ts';
 import { readClones, readStack } from '../data.ts';
 import { fail, Failure } from '../failure.ts';

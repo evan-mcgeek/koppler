@@ -14,7 +14,7 @@ import { isProtected } from '../core/plan.ts';
 import type { App } from '../core/stack.ts';
 import { readClones, type Registry } from '../data.ts';
 import { stateDir } from '../paths.ts';
-import { alive, readRecord } from '../engine/processes.ts';
+import { alive, opens, readRecord } from '../engine/processes.ts';
 import { declaredSecrets, secretRequest } from './secrets.ts';
 import { appOn } from '../core/stack.ts';
 
@@ -79,24 +79,6 @@ const answers: Probe['answers'] = url =>
       done(null);
     });
   });
-export const opens: Probe['opens'] = (host, port) =>
-  new Promise(resolve => {
-    const socket = net.connect({ host, port, timeout: 1500 });
-    const done = (open: boolean) => {
-      socket.destroy();
-      resolve(open);
-    };
-    socket.once('connect', () => {
-      done(true);
-    });
-    socket.once('timeout', () => {
-      done(false);
-    });
-    socket.once('error', () => {
-      done(false);
-    });
-  });
-
 /** One exchange with whatever listens there: say `hello` (if anything), and judge the first thing it says back. */
 function talk(
   open: () => net.Socket,

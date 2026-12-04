@@ -5,27 +5,11 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
 import { APP_ID } from '../ids.ts';
-import { writeJson } from '../json-files.ts';
-import { logsDir, tempDir } from '../paths.ts';
+import { logsDir } from '../paths.ts';
+import { consoleKeys } from '../engine/browser-console.ts';
 
-const keysFile = () => path.join(tempDir(), 'console-keys.json');
 const MAX_BODY = 64 * 1024;
 const LEVELS = ['log', 'info', 'warn', 'error', 'debug'];
-
-const keys = (): Record<string, string> => {
-  try {
-    return JSON.parse(fs.readFileSync(keysFile(), 'utf8')) as Record<string, string>;
-  } catch {
-    return {};
-  }
-};
-/** The app's key: made once, kept on this Mac. */
-export function consoleKey(app: string): string {
-  const all = keys();
-  const key = all[app] ?? crypto.randomBytes(16).toString('hex');
-  if (!all[app]) writeJson(keysFile(), { ...all, [app]: key });
-  return key;
-}
 
 /** The script the page loads: it keeps the console as it is and sends a copy of each line here, in batches. */
 const script = (to: string) => `(() => {
@@ -62,7 +46,7 @@ const script = (to: string) => `(() => {
 export function serveConsole(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
   const app = url.searchParams.get('app') ?? '';
   const given = Buffer.from(url.searchParams.get('key') ?? '');
-  const own = Buffer.from(APP_ID.test(app) ? (keys()[app] ?? '') : '');
+  const own = Buffer.from(APP_ID.test(app) ? (consoleKeys()[app] ?? '') : '');
   if (!own.length || given.length !== own.length || !crypto.timingSafeEqual(given, own)) {
     req.resume();
     res.writeHead(404).end();

@@ -8,7 +8,7 @@ import { answerProposal } from '../engine/boards.ts';
 import { appendAnswer, appendMessage, readMessages, refusal } from '../engine/messages.ts';
 import { CODE, tempDir } from '../paths.ts';
 import { tail } from './logs.ts';
-import { sanitizePrompt, type Prompt } from './sanitize.ts';
+import { sanitizePrompt, type Prompt } from '../core/sanitize.ts';
 
 type Loose = Record<string, unknown>;
 /** How a request is answered; `after` runs once the answer has been sent. */

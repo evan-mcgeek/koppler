@@ -2,7 +2,7 @@
 // app's clone changes, the app starts again exactly as it was started, its wiring included.
 import fs from 'node:fs';
 import path from 'node:path';
-import { positional } from '../cli/output.ts';
+import { positional } from './output.ts';
 import { readClones, readStack } from '../data.ts';
 import { fail } from '../failure.ts';
 import { NAME, readRecord, restartOne } from './processes.ts';
