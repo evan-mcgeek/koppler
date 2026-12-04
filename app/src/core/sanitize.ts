@@ -1,10 +1,7 @@
 // What the page sends is never taken as it comes: a board, a layout or a prompt keeps only its known fields, each cut
 // to size, so no endpoint can be used to write anything else.
-import { isVersion } from '../core/migrations/run.ts';
-import fs from 'node:fs';
-import path from 'node:path';
-import { githubFile, readFile } from '../github.ts';
-import { featureOf, type Feature } from '../core/feature.ts';
+import { isVersion } from './migrations/run.ts';
+import { featureOf, type Feature } from './feature.ts';
 import { APP_ID, RUN_ID } from '../ids.ts';
 
 type Loose = Record<string, unknown>;
@@ -204,33 +201,6 @@ export const presetsIn = (data: unknown): Preset[] => {
   const inside = fieldsOf(data)['presets'];
   return sanitizePresets(Array.isArray(data) ? data : Array.isArray(inside) ? inside : [data]);
 };
-
-const MAX_PRESET_BYTES = 300 * 1024;
-/** The boards in a file on GitHub, read through the user's own gh login (private repos), else as a public file. */
-export async function fetchPresets(
-  link: string,
-): Promise<{ presets: Preset[]; error?: undefined } | { error: string }> {
-  // A board file on this Mac, as `koppler board open` names it: a .json file, of which only the boards are read.
-  const local = path.isAbsolute(link) && link.endsWith('.json');
-  const file = local ? null : githubFile(link);
-  if (!local && !file) return { error: 'Only https links to a file on GitHub, or a board file here, can be opened.' };
-  let body: string | null;
-  try {
-    body = local ? fs.readFileSync(link, 'utf8') : file && (await readFile(file));
-  } catch {
-    body = null;
-  }
-  if (body === null || body.length > MAX_PRESET_BYTES)
-    return { error: 'Could not read that file. Check the link, and that gh is signed in for a private repo.' };
-  let data: unknown;
-  try {
-    data = JSON.parse(body);
-  } catch {
-    return { error: 'That file is not JSON.' };
-  }
-  const presets = presetsIn(data);
-  return presets.length ? { presets } : { error: 'No board found in that file.' };
-}
 
 /** A layout is the canvas state: only its known fields are kept, so the endpoint cannot be used to write anything else. */
 export function sanitizeLayout(input: unknown): Loose | null {

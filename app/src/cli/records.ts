@@ -8,7 +8,7 @@ import { APP_ID } from '../ids.ts';
 import { readJson, writeJson } from '../json-files.ts';
 import { tempDir } from '../paths.ts';
 import { redact } from '../scrub.ts';
-import { flagValue, positional } from './output.ts';
+import { flagValue, positional } from '../engine/output.ts';
 
 const LOG = () => path.join(tempDir(), 'actions.json');
 /** What each kind of entry cannot do without. `checkout` is written by `koppler switch` only. */

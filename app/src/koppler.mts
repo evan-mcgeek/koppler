@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { doctor, ports, secret } from './cli/doctor.ts';
-import { confirm, flagValue, positional } from './cli/output.ts';
+import { confirm, flagValue, positional } from './engine/output.ts';
 import { actionsCommand, stepCommand } from './cli/records.ts';
 import { fail, Failure } from './failure.ts';
 import { canvas, logs, restart, status, stop } from './cli/running.ts';
@@ -948,7 +948,10 @@ const COMMANDS: Command[] = [
       ],
     ],
     about: 'make, change, share or copy a board, even one open on the canvas, which shows the change',
-    run: boardCommand,
+    run: async args => {
+      const open = await boardCommand(args);
+      if (open) await canvas(['--board', open]);
+    },
     example: 'koppler board edit "Checkout" --add orders-api --cable web:orders-api',
   },
   {

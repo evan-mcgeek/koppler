@@ -7,7 +7,7 @@ import path from 'node:path';
 import { sh } from '../engine/processes.ts';
 import { fail } from '../failure.ts';
 import { APP, CODE } from '../paths.ts';
-import { flagValue } from './output.ts';
+import { flagValue } from '../engine/output.ts';
 
 /**
  * The skills, each by its folder in the plugin (`/koppler:plan`, `/koppler:discover` there) and the name it is linked

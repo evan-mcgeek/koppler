@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { positional } from '../cli/output.ts';
+import { positional } from './output.ts';
 import { fail } from '../failure.ts';
 import { alive, listener, readRecord, startProcess, stopOne } from './processes.ts';
 

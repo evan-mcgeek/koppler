@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flagValue } from '../cli/output.ts';
+import { flagValue } from './output.ts';
 import { fail } from '../failure.ts';
 import { readClones, readStack } from '../data.ts';
 import { configDir, tempDir } from '../paths.ts';

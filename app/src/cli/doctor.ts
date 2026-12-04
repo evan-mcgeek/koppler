@@ -13,7 +13,7 @@ import { live } from '../engine/history.ts';
 import { tunnelsOf } from '../engine/up.ts';
 import { cableTest, type Tested } from '../server/cable-test.ts';
 import { APP, BIN } from '../paths.ts';
-import { confirm, envOf, positional } from './output.ts';
+import { confirm, envOf, positional } from '../engine/output.ts';
 import { fail } from '../failure.ts';
 import { appOn, notRunHere, storeOf } from '../core/stack.ts';
 import { probeUrlOk } from '../core/secret-types.ts';

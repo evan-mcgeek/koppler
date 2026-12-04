@@ -8,7 +8,7 @@ import { live } from '../engine/history.ts';
 import { readRecord } from '../engine/processes.ts';
 import { fail } from '../failure.ts';
 import { CODE } from '../paths.ts';
-import { flagValue, positional } from './output.ts';
+import { flagValue, positional } from '../engine/output.ts';
 
 const USAGE = 'usage: koppler shell <app> [--env <env>] [--query]';
 

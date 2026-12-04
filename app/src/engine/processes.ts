@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fail, Failure } from '../failure.ts';
@@ -189,6 +190,25 @@ export function listener(port: number, bind?: string): { pid: number; command: s
   }
   return null;
 }
+
+/** Whether something takes a connection at the host and port, within 1.5 s. */
+export const opens = (host: string, port: number): Promise<boolean> =>
+  new Promise(resolve => {
+    const socket = net.connect({ host, port, timeout: 1500 });
+    const done = (open: boolean) => {
+      socket.destroy();
+      resolve(open);
+    };
+    socket.once('connect', () => {
+      done(true);
+    });
+    socket.once('timeout', () => {
+      done(false);
+    });
+    socket.once('error', () => {
+      done(false);
+    });
+  });
 
 /** The last lines of a log, with secrets masked. */
 export function tailOf(file: string, lines: number): string {

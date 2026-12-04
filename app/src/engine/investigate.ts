@@ -3,7 +3,7 @@
 // Usage: koppler discover
 import fs from 'node:fs';
 import path from 'node:path';
-import { table } from '../cli/output.ts';
+import { table } from './output.ts';
 import { fail } from '../failure.ts';
 import { frameworkOf, type PackageJson } from '../core/frameworks.ts';
 import { defaultPort, detect, of as kindOf, ON_DEVICE, type RepoView } from '../core/kinds.ts';

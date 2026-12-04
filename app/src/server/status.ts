@@ -20,7 +20,7 @@ import { currentStack, LOADING, stacksHere } from '../engine/stacks.ts';
 import { APP, CODE, logsDir, stateDir, tempDir } from '../paths.ts';
 import { redact } from '../scrub.ts';
 import { tail } from './logs.ts';
-import { mobileState, refreshMobile, type MobileApp } from './mobile.ts';
+import { mobileState, refreshMobile, type MobileApp } from '../engine/mobile.ts';
 import { secretsStatus } from './secrets.ts';
 import { waiting } from './waiting.ts';
 import { APP_ID, RUN_ID } from '../ids.ts';

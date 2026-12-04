@@ -7,7 +7,7 @@ import { keepRunLogs } from './run-logs.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { envOf, flagValue, positional } from '../cli/output.ts';
+import { envOf, flagValue, positional } from './output.ts';
 import { fail, Failure } from '../failure.ts';
 import { of as kindOf } from '../core/kinds.ts';
 import type { BoardNode, Edge } from '../core/plan.ts';
@@ -25,7 +25,7 @@ import { APPROVE, approved, missingTunnels, startsFromStack } from './checks.ts'
 import { dropTargets, link } from './libraries.ts';
 import { sdkSignIn } from './aws-sso.ts';
 import { isDone, sdkNote } from './needs.ts';
-import { alive, listener, readRecord, records, sh, sleep, startProcess, stopOne } from './processes.ts';
+import { alive, listener, opens, readRecord, records, sh, sleep, startProcess, stopOne } from './processes.ts';
 import { watcherOf } from './watch.ts';
 import * as localQueue from './queues.ts';
 import { matches, prepare, recipesFor } from './recipes.ts';
@@ -37,8 +37,7 @@ import { writeJson } from '../json-files.ts';
 import { appOn } from '../core/stack.ts';
 import { databasesOf, localValue } from '../core/databases.ts';
 import { localAddresses } from './local-databases.ts';
-import { opens } from '../server/cable-test.ts';
-import { findMobileApp, type MobileApp } from '../server/mobile.ts';
+import { findMobileApp, type MobileApp } from './mobile.ts';
 import { earlyLogSeconds, readEarlyLogs } from './early-log.ts';
 import os from 'node:os';
 

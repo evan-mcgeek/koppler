@@ -8,7 +8,7 @@ import { live } from '../engine/history.ts';
 import { readRecord } from '../engine/processes.ts';
 import { fail } from '../failure.ts';
 import { appEnv } from '../safe-env.ts';
-import { flagValue, positional } from './output.ts';
+import { flagValue, positional } from '../engine/output.ts';
 
 const USAGE = 'usage: koppler invoke <app> <function> [--event <file>] [--env <env>]';
 
