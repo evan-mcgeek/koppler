@@ -1,7 +1,7 @@
 // What is picked on the board, and what stays bright while it is: the rest is dimmed.
 import { doc } from './doc.svelte.ts';
 import { infraPlan } from './infra/plan.svelte.ts';
-import { view } from './layout/view.svelte.ts';
+import { view } from './view.svelte.ts';
 import { modes } from './mode.svelte.ts';
 
 export const unselected = <T extends { selected?: boolean }>(one: T): T =>
