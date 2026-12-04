@@ -1,7 +1,8 @@
 <script lang="ts">
   // A card's choices, inside the review: what an app starts with can be changed without leaving it.
   import BranchPicker from './BranchPicker.svelte';
-  import { board, STARTED_BY } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { STARTED_BY } from '../board/types.ts';
   import { runs } from './run.svelte.ts';
 
   const { id }: { id: string } = $props();

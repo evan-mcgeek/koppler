@@ -4,7 +4,8 @@
   import type { NodeProps } from '@xyflow/svelte';
   import Icon from '../page/Icon.svelte';
   import InfraCard from './InfraCard.svelte';
-  import { board, type DatabaseNode } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { type DatabaseNode } from '../board/types.ts';
   import { dialogs } from '../page/dialogs.svelte.ts';
   import { live } from '../board/live.svelte.ts';
   import { post } from '../page/data.ts';

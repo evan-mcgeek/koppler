@@ -1,7 +1,8 @@
 <script lang="ts">
   import { useViewport, type EdgeProps } from '@xyflow/svelte';
   import { cablePath, SIDES, throughPath } from '../../src/core/map/cables.ts';
-  import { board, type CableData } from './board.svelte.ts';
+  import { board } from './board.svelte.ts';
+  import { type CableData } from './types.ts';
   import { wiring } from './wiring.svelte.ts';
   import { live } from './live.svelte.ts';
 

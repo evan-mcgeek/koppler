@@ -1,6 +1,5 @@
 // The board: cards and cables as Svelte Flow holds them, and the socket behaviour on top (drawing a cable through
 // waypoints, sliding an end along its side). The geometry is core/cables and core/arrange, unchanged.
-import type { Edge, Node } from '@xyflow/svelte';
 import { resolveExpressions } from '../../src/core/stack/expressions.ts';
 import { editFeature, featureOf, withoutComments, type Feature } from '../../src/core/boards/feature.ts';
 import { databasesOf, withDatabases } from '../../src/core/stack/databases.ts';
@@ -29,261 +28,33 @@ import type { Registry } from '../../src/engine/files/data.ts';
 import { load, post, save, type Loaded, type SavedBoard } from '../page/data.ts';
 import { toasts } from '../page/toast.svelte.ts';
 import { engine } from './elk.ts';
-
-export interface CableData extends Record<string, unknown> {
-  fromSide: Side;
-  toSide: Side;
-  fromSlot?: number;
-  toSlot?: number;
-  /** How far from the middle of its side Arrange centred the cables this end sits among. */
-  fromShift?: number;
-  toShift?: number;
-  points?: Point[];
-}
-export type CableEdge = Edge<CableData, 'cable'> & { data: CableData };
-/** What a card holds: what the app is, and what the user chose for it. */
-/** Who starts an app, as the card and the review name it. */
-export const STARTED_BY: Record<string, string> = { cli: 'Koppler', ide: 'Me', mock: 'Mock' };
-export interface CardData extends Record<string, unknown> {
-  name: string;
-  kind: string;
-  kindLabel: string;
-  /** The branch to run; empty for the one the clone is on. */
-  branch: string;
-  /** The board's branch, kept while the card follows a clone with uncommitted work elsewhere; a pick replaces it. */
-  asked?: string;
-  /** Who starts it: Koppler, or the user (an IDE, a terminal). */
-  run: string;
-  /** The device a mobile app runs on. */
-  platform?: string;
-  /** The user's own instruction for the agent. */
-  note: string;
-  /** Runs without its tunnels, when only its API is needed. */
-  hideTunnels?: boolean;
-  /** It is on its queues: linked to their cards, each of which can run locally. Off by default: it keeps the deployed ones. */
-  showQueues?: boolean;
-  /** Koppler starts it again whenever a file in its clone changes. */
-  watch?: boolean;
-  /** What happens to the clone's uncommitted changes when another branch runs; set aside unless chosen. */
-  changes?: Changes;
-  /** The libraries it runs with the local copy of, by name. */
-  libraries?: string[];
-  /** Whether its cable to a database goes through the tunnel card, where the user chose; else the board's default. */
-  shownTunnels?: Record<string, boolean>;
-}
-export type Changes = 'set-aside' | 'take-along';
-/** Below this zoom a card is drawn in its short form. */
-export const FAR_ZOOM = 0.6;
-/** The width of the panel beside the board that holds a picked card's choices while zoomed out. */
-export const CARD_PANEL = 300;
-type Size = { w: number; h: number };
-/** Arrange's layouts, in the order it steps through them: callers on top or on the left, and each read the other way round. */
-/** A stack on this machine. */
-export interface KnownStack {
-  dir: string;
-  path: string;
-  name: string;
-  apps: number;
-  envs: string[];
-  shared: boolean;
-  linked?: string;
-}
-/** A board in the recently deleted, with when it went there. */
-export type Deleted = StoredPreset & { deleted: string };
-interface Opened {
-  name: string;
-  at: string;
-}
-export type CardNode = Node<CardData, 'app'>;
-/** A tunnel to a database or cache: a read-only card beside the first app on the board that uses it. */
-export interface TunnelData extends Record<string, unknown> {
-  what: string;
-  /** The local address and port it listens on, and whether the plan moved it off the port the stack asked for. */
-  local: string;
-  moved: boolean;
-  host: string;
-  /** What is worth knowing about it, one line each. */
-  about: string[];
-  apps: string[];
-  /** Where its facts are kept in the stack: the need on its first app, or the database behind it. */
-  settings: string;
-  /** The databases behind it, one row each. */
-  rows: TunnelRow[];
-}
-export type TunnelNode = Node<TunnelData, 'tunnel'>;
-/** How a database behind a tunnel uses it: through it, on this Mac instead, or through it with its cable hidden. */
-export interface TunnelRow {
-  database: string;
-  name: string;
-  use: 'deployed' | 'local' | 'hidden';
-}
-/** A database or cache the board's apps use: the deployed one through its tunnel, or one on this Mac. */
-export interface DatabaseData extends Record<string, unknown> {
-  database: string;
-  name: string;
-  /** Its kind, as the card shows it: POSTGRES, VALKEY. */
-  kind: string;
-  local: boolean;
-  /** The tunnel it is reached through when deployed, and the address that tunnel listens on; empty with none. */
-  tunnel: string;
-  through: string;
-  apps: string[];
-}
-export type DatabaseNode = Node<DatabaseData, 'database'>;
-/** A queue between apps: a card with a switch between the deployed queue and a local copy. */
-export interface QueueData extends Record<string, unknown> {
-  queue: string;
-  name: string;
-  /** Its type, as the card shows it: SQS, KAFKA. */
-  kind: string;
-  /** Whether the board asks for a local copy. */
-  local: boolean;
-  /** Set when a local app reads the deployed queue: it takes messages the deployed reader would get. */
-  shares: string;
-  about: string[];
-}
-export type QueueNode = Node<QueueData, 'queue'>;
-/** Every card that is not an app. */
-export type InfraNode = TunnelNode | QueueNode | DatabaseNode;
-/** A line between cards that is not a cable: a message to or from a queue, or a call to an outside system. */
-export interface Flow {
-  from: string;
-  to: string;
-  /** The queue a message link belongs to. */
-  queue?: string;
-  /** The database a line leads to. */
-  database?: string;
-  /** How the messages go, shown on the link: a pipe, a rule, a subscription, or a pipe or rule to a Lambda. */
-  via?: string;
-}
-const tunnelKey = (tunnel: Tunnel) => `tunnel:${tunnel.host}:${String(tunnel.original)}`;
-/** The room a tunnel card is given before it has been measured, and the gap that keeps it beside its app. */
-const TUNNEL = { w: 230, h: 58, gap: 40 };
-const TUNNEL_SIDES: Side[] = ['bottom', 'right', 'left', 'top'];
-/** How close, on screen, a dragged card's cable must come to straight for the card to snap so it is. */
-const SNAP = 8;
-export type End = 'from' | 'to';
-export interface StackApp {
-  id: string;
-  name: string;
-  kind: string;
-  kindLabel: string;
-  /** Its repository, as owner/name. */
-  slug: string;
-  /** The parts of the stack it is in, by id; none shows it in every area. */
-  areas: string[];
-  cloned: boolean;
-  /** Its clone's folder, when cloned. */
-  path: string;
-  /** Why it does not run on this machine. */
-  outside?: string;
-  /** A scheduled job: its schedule per environment. It is always the deployed one, so it never goes on a board. */
-  schedule?: Record<string, string>;
-  /** The apps the stack says it calls, and the calls found in its code. */
-  calls: string[];
-  /** Only the calls the stack itself records. */
-  known: string[];
-  /** Whether anything can call it: it serves, or some app is known to call it. */
-  answers: boolean;
-  /** Whether it has a local address of its own to ask for an answer. */
-  serves: boolean;
-  /** Who may start it and, for a mobile app, on what. */
-  runIn: readonly (readonly [string, string])[];
-  platforms: readonly (readonly [string, string])[];
-  /** The clone's branch, its other branches, and how many files it has changed. */
-  current: string;
-  branches: string[];
-  dirty: number;
-  /** What its clone has that the repo's main branch does not, in words; empty when nothing. */
-  changed: string;
-  /** The libraries it depends on that are cloned here, and where. */
-  libraries: { name: string; path: string }[];
-}
-const PAD = 24;
-/** Arrange's layouts on a board, top-down first. */
-const LAYOUTS: readonly Direction[] = ['DOWN', 'RIGHT'];
-/** The room a new card is given before it has been measured. */
-const PLACE = { w: 300, h: 240, gap: 32 };
-export const cable = (from: string, to: string, data: CableData): CableEdge => ({
-  id: `${from}>${to}`,
-  source: from,
-  target: to,
-  type: 'cable',
-  data,
-});
+import { notesOf, discoverOf, discoverKept, layoutOf, placeIn, keptCable, card, keptLayout } from './kept.ts';
+import {
+  type CableEdge,
+  type CardData,
+  type Size,
+  type KnownStack,
+  type Deleted,
+  type Opened,
+  type CardNode,
+  type TunnelNode,
+  type DatabaseNode,
+  type QueueNode,
+  type InfraNode,
+  type Flow,
+  tunnelKey,
+  TUNNEL,
+  TUNNEL_SIDES,
+  SNAP,
+  type StackApp,
+  PAD,
+  LAYOUTS,
+  PLACE,
+  cable,
+  type DiscoverState,
+} from './types.ts';
 
 const unselected = <T extends { selected?: boolean }>(one: T): T => (one.selected ? { ...one, selected: false } : one);
-
-/** The card notes of a saved board, or of one opened: text only. */
-const notesOf = (given: unknown): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(given && typeof given === 'object' ? (given as Record<string, unknown>) : {}).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string' && !!entry[1].trim(),
-    ),
-  );
-
-export interface DiscoverState {
-  open: string[];
-  at: Record<string, Point>;
-  /** Which of Arrange's layouts it was last laid out in. */
-  layout?: number;
-}
-/** Discover's part of a saved board, or of one opened: the cards opened and where they sit. */
-const discoverOf = (given: unknown): DiscoverState => {
-  const kept = (given && typeof given === 'object' ? given : {}) as { open?: unknown; at?: unknown; layout?: unknown };
-  const open = Array.isArray(kept.open) ? kept.open.filter((id): id is string => typeof id === 'string') : [];
-  const at = Object.fromEntries(
-    Object.entries(kept.at && typeof kept.at === 'object' ? (kept.at as Record<string, unknown>) : {}).flatMap(
-      ([id, point]) => {
-        const { x, y } = (point ?? {}) as { x?: unknown; y?: unknown };
-        return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
-          ? [[id, { x, y }] as const]
-          : [];
-      },
-    ),
-  );
-  const layout = typeof kept.layout === 'number' && Number.isInteger(kept.layout) ? kept.layout : undefined;
-  return { open, at, ...(layout !== undefined && { layout }) };
-};
-
-/** Anything Discover has to keep: cards opened or moved, or the layout Arrange gave. */
-const discoverKept = (discover: DiscoverState) =>
-  discover.open.length > 0 || Object.keys(discover.at).length > 0 || discover.layout !== undefined;
-
-type KeptLayout = {
-  nodes?: Record<string, Partial<Point> | undefined>;
-  infra?: Record<string, Point | undefined>;
-  sides?: Record<string, unknown[] | undefined>;
-};
-const layoutOf = (preset: StoredPreset) => (preset['layout'] ?? {}) as KeptLayout;
-/** Where a board kept a card, when it kept a usable place. */
-function placeIn(layout: KeptLayout, id: string): Point | null {
-  const { x, y } = layout.nodes?.[id] ?? {};
-  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
-}
-/** A cable on the sides a board kept for it, or on the sides that face each other. */
-function keptCable(from: string, to: string, at: Record<string, Point>, sides?: KeptLayout['sides']): CableEdge {
-  const isSide = (side: unknown): side is Side => typeof side === 'string' && side in SIDES;
-  const whole = (key: string, value: unknown) => (Number.isInteger(value) ? { [key]: value as number } : {});
-  const finite = (key: string, value: unknown) =>
-    typeof value === 'number' && Number.isFinite(value) ? { [key]: value } : {};
-  const [fromSide, toSide, , , fromSlot, toSlot, points, fromShift, toShift] = sides?.[`${from}>${to}`] ?? [];
-  if (!isSide(fromSide) || !isSide(toSide))
-    return cable(
-      from,
-      to,
-      sidesFor(at, { from, to }, 'down', () => ({ w: 260, h: 160 })),
-    );
-  return cable(from, to, {
-    fromSide,
-    toSide,
-    ...whole('fromSlot', fromSlot),
-    ...whole('toSlot', toSlot),
-    ...finite('fromShift', fromShift),
-    ...finite('toShift', toShift),
-    ...(Array.isArray(points) && { points: points as Point[] }),
-  });
-}
 
 class Board {
   /** The stack's name and the environment the board runs against; empty until the board is opened. */
@@ -1466,7 +1237,7 @@ class Board {
   #asPreset(name: string): StoredPreset {
     return withHidden(
       this.#stored(),
-      { ...this.#onScreen(name), layout: this.#layout() },
+      { ...this.#onScreen(name), layout: keptLayout(this.nodes, this.infra, this.edges) },
       id => !!this.app(id)?.cloned,
     );
   }
@@ -1500,36 +1271,6 @@ class Board {
       ...(this.feature && { feature: this.feature }),
       ...(this.handArea && { area: this.handArea }),
       ...(this.flow && { flow: this.flow }),
-    };
-  }
-  /** Where the cards sit and which sides the cables use, kept with a board so it opens as it was left. */
-  #layout() {
-    const at = (cards: { id: string; position: Point }[]) =>
-      Object.fromEntries(
-        cards.map(({ id, position }): [string, Point] => [
-          id,
-          { x: Math.round(position.x), y: Math.round(position.y) },
-        ]),
-      );
-    return {
-      nodes: at(this.nodes),
-      infra: at(this.infra),
-      sides: Object.fromEntries(
-        this.edges.map(({ id, data }) => [
-          id,
-          [
-            data.fromSide,
-            data.toSide,
-            null,
-            null,
-            data.fromSlot ?? null,
-            data.toSlot ?? null,
-            data.points ?? null,
-            data.fromShift ?? null,
-            data.toShift ?? null,
-          ],
-        ]),
-      ),
     };
   }
   /** Keeps the board on screen where it lives: one of the user's here, a team board in the stack. */
@@ -1824,7 +1565,7 @@ class Board {
       showQueues: node.queues === true,
       ...(node.followsClone && { branch: '', asked: node.branch }),
     };
-    return [this.#card(app, at, chosen)];
+    return [card(app, at, chosen)];
   }
 
   /** Takes every card off the board. Undo brings them back. */
@@ -1846,34 +1587,6 @@ class Board {
   /** Set by the flow once it is up: the board's place on the page, and a way to bring a card to its middle. */
   area: () => DOMRect = () => new DOMRect();
   show: (id: string) => void = () => undefined;
-  #card(app: StackApp, at: Point, chosen: Partial<CardData> = {}): CardNode {
-    const { id, name, kind, kindLabel, runIn, platforms } = app;
-    const run = runIn.some(([value]) => value === chosen.run) ? chosen.run : runIn[0]?.[0];
-    const platform = platforms.some(([value]) => value === chosen.platform) ? chosen.platform : platforms[0]?.[0];
-    return {
-      id,
-      type: 'app',
-      position: at,
-      data: {
-        name,
-        kind,
-        kindLabel,
-        ...(chosen.hideTunnels === true && { hideTunnels: true }),
-        ...(chosen.showQueues === true && { showQueues: true }),
-        ...(chosen.watch === true && { watch: true }),
-        ...((chosen.changes === 'take-along' || chosen.changes === 'set-aside') && { changes: chosen.changes }),
-        ...(Array.isArray(chosen.libraries) && {
-          libraries: chosen.libraries.filter(name => typeof name === 'string'),
-        }),
-        ...(chosen.shownTunnels && { shownTunnels: chosen.shownTunnels }),
-        branch: chosen.branch ?? '',
-        ...(typeof chosen.asked === 'string' && chosen.asked && { asked: chosen.asked }),
-        run: run ?? 'cli',
-        ...(platform && { platform }),
-        note: chosen.note ?? '',
-      },
-    };
-  }
 
   /** The stack read again after it changed (Settings saved), in place: the page, and full screen, stay. */
   /** The read under way: reads run one after another, so an older one never lands over a newer one. */
@@ -1957,7 +1670,7 @@ class Board {
     }));
     this.nodes = this.apps.flatMap(app => {
       const at = saved?.nodes?.[app.id];
-      return at && !app.schedule ? [this.#card(app, { x: at.x, y: at.y }, at)] : [];
+      return at && !app.schedule ? [card(app, { x: at.x, y: at.y }, at)] : [];
     });
     this.fullHeights = Object.fromEntries(
       Object.entries(saved?.nodes ?? {}).flatMap(([id, at]) =>
@@ -2182,7 +1895,7 @@ class Board {
     if (!app || app.outside || app.schedule || !app.cloned || this.nodes.some(node => node.id === id)) return;
     if (dropped) {
       const at = this.toFlow(dropped);
-      this.#addOnly(this.#card(app, this.stored({ x: at.x - PLACE.w / 2, y: at.y - 22 })));
+      this.#addOnly(card(app, this.stored({ x: at.x - PLACE.w / 2, y: at.y - 22 })));
       return;
     }
     const view = this.area();
@@ -2222,7 +1935,7 @@ class Board {
       if (spot) break;
     }
     const step = this.nodes.length * 32;
-    this.#addOnly(this.#card(app, this.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
+    this.#addOnly(card(app, this.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
   }
   /** Selects every card on the board, apps and the cards beside them, so they move or go together. */
   selectAll(): void {

@@ -4,7 +4,8 @@
   import CardNote from './CardNote.svelte';
   import Fold from './Fold.svelte';
   import { folds as kept } from './folds.svelte.ts';
-  import { board, STARTED_BY } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { STARTED_BY } from '../board/types.ts';
 
   /** `folds`: on the card, each section folds to a line; in the side panel, all are open. */
   const { id, folds = false }: { id: string; folds?: boolean } = $props();

@@ -2,7 +2,8 @@
 // the cables there. The geometry is core/cables.
 import type { Point, Side } from '../../src/core/map/arrange.ts';
 import { sidePoint, SIDES, type Box } from '../../src/core/map/cables.ts';
-import { board, cable, type End } from './board.svelte.ts';
+import { board } from './board.svelte.ts';
+import { cable, type End } from './types.ts';
 import { toasts } from '../page/toast.svelte.ts';
 
 interface Draft {

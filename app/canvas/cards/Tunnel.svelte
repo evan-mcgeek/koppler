@@ -4,7 +4,8 @@
   import type { NodeProps } from '@xyflow/svelte';
   import InfraCard, { type CardAction } from './InfraCard.svelte';
   import { dialogs } from '../page/dialogs.svelte.ts';
-  import { board, type TunnelNode } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { type TunnelNode } from '../board/types.ts';
   import { tunnelKind } from '../../src/core/run/ports.ts';
   import { live } from '../board/live.svelte.ts';
   import { post } from '../page/data.ts';

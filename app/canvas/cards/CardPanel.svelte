@@ -3,7 +3,8 @@
   import X from '@lucide/svelte/icons/x';
   import CardFields from './CardFields.svelte';
   import Icon from '../page/Icon.svelte';
-  import { board, CARD_PANEL } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { CARD_PANEL } from '../board/types.ts';
 
   const card = $derived(board.panelCard);
 </script>

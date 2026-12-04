@@ -19,7 +19,8 @@
   import { folds, SECTIONS } from './folds.svelte.ts';
   import { Handle, NodeToolbar, Position, useViewport, type NodeProps } from '@xyflow/svelte';
   import type { Side } from '../../src/core/map/arrange.ts';
-  import { board, FAR_ZOOM, type CardNode } from '../board/board.svelte.ts';
+  import { board } from '../board/board.svelte.ts';
+  import { FAR_ZOOM, type CardNode } from '../board/types.ts';
   import { wiring } from '../board/wiring.svelte.ts';
   import { runCommand } from '../page/commands.ts';
   import { toasts } from '../page/toast.svelte.ts';
