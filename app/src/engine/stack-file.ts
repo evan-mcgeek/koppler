@@ -1,6 +1,6 @@
 // Changes to the stack file in use: adding and removing apps and outside systems, and setting any field.
 import { editFeature, featureOf, type FeatureEdit } from '../core/feature.ts';
-import { upgradeStack } from '../core/migrations/files.ts';
+import { upgradeStack } from '../core/upgrade.ts';
 import { readUpgraded } from '../upgraded.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

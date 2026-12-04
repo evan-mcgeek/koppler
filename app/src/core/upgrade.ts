@@ -1,9 +1,9 @@
 // Each of Koppler's files as this Koppler reads it: brought up to its format, with the boards it holds in the board
 // format. Pure; reading from disk and writing back is the caller's.
-import { migrate as migrateBoard } from '../presets.ts';
-import { migrateBoardFile } from './board-file/index.ts';
-import type { Raw } from './run.ts';
-import { migrateStack } from './stack/index.ts';
+import { migrate as migrateBoard } from './presets.ts';
+import { migrateBoardFile } from './migrations/board-file/index.ts';
+import type { Raw } from './migrations/run.ts';
+import { migrateStack } from './migrations/stack/index.ts';
 
 export type Upgrade = (raw: Raw) => { value: Raw; error?: undefined } | { error: string; value?: undefined };
 

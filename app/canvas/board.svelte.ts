@@ -6,7 +6,7 @@ import { editFeature, featureOf, withoutComments, type Feature } from '../src/co
 import { databasesOf, withDatabases } from '../src/core/databases.ts';
 import { scheduleWords } from '../src/core/schedule.ts';
 import { changedNote } from '../src/core/discover.ts';
-import { BOARD_FORMAT } from '../src/core/migrations/board/index.ts';
+import { BOARD_FORMAT, PRESET_VERSION } from '../src/core/migrations/board/index.ts';
 import { BOARD_FILE_FORMAT, migrateBoardFile } from '../src/core/migrations/board-file/index.ts';
 import { migrateStack } from '../src/core/migrations/stack/index.ts';
 import { sidesFor, type Point, type Side } from '../src/core/arrange.ts';
@@ -19,7 +19,6 @@ import {
   check,
   editPreset,
   migrate,
-  VERSION as PRESET_VERSION,
   type BoardEdit,
   type OpenedNode,
   type StackFacts,

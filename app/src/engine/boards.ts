@@ -6,17 +6,10 @@ import { flagValue } from '../cli/output.ts';
 import { featureOf, inStack, kindBetween, MAX_NOTE, type FeatureEdit } from '../core/feature.ts';
 import { SUMMARY_WORDS, summaryProblems } from '../core/plain-words.ts';
 import { notRunHere } from '../core/stack.ts';
-import { upgradeBoardFile } from '../core/migrations/files.ts';
+import { upgradeBoardFile } from '../core/upgrade.ts';
 import { withoutMissingApps } from '../core/missing-apps.ts';
-import {
-  describeEdit,
-  editPreset,
-  foldCopies,
-  migrate,
-  VERSION,
-  type BoardEdit,
-  type StoredPreset,
-} from '../core/presets.ts';
+import { PRESET_VERSION } from '../core/migrations/board/index.ts';
+import { describeEdit, editPreset, foldCopies, migrate, type BoardEdit, type StoredPreset } from '../core/presets.ts';
 import { canvas } from '../cli/running.ts';
 import { fetchPresets } from '../server/sanitize.ts';
 import type { Edge } from '../core/plan.ts';
@@ -459,7 +452,7 @@ export function changeBoard(name: string, edit: BoardEdit, create: boolean, prop
   const board: StoredPreset =
     found ??
     (create
-      ? { name: name.trim(), version: VERSION, nodes: {}, edges: [] }
+      ? { name: name.trim(), version: PRESET_VERSION, nodes: {}, edges: [] }
       : fail(`no board called ${name}; koppler board new makes one, koppler use --boards lists them`));
   const kept = featureOf(board['feature'])?.phases.flatMap(one =>
     one.steps.map(step => ({ ...step, phase: one.name })),

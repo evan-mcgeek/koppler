@@ -1,6 +1,6 @@
 // Reading one of Koppler's files brings it up to this Koppler's format and, when that changed it, writes it back with
 // its version: there is nothing to run or click to update a file.
-import type { Upgrade } from './core/migrations/files.ts';
+import type { Upgrade } from './core/upgrade.ts';
 import type { Raw } from './core/migrations/run.ts';
 import { locked, readJson, writeJson } from './json-files.ts';
 

@@ -52,7 +52,7 @@ import {
 import { createStack, currentStack, shelfOf, stackNamed } from './engine/stacks.ts';
 import { readStackFile } from './engine/stack-file.ts';
 import { readUpgraded } from './upgraded.ts';
-import { upgradeBoardFile } from './core/migrations/files.ts';
+import { upgradeBoardFile } from './core/upgrade.ts';
 import { quote } from './core/launch.ts';
 import type { Side } from './core/stack-merge.ts';
 import { init as initStack, stacksCommand, sync, useCommand } from './engine/sync.ts';

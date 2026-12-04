@@ -1,11 +1,8 @@
 // Presets (saved boards): bringing one saved in an older format up to date, and checking it against the stack before
 // it opens.
 import { editFeature, featureOf, type Feature, type FeatureEdit } from './feature.ts';
-import { BOARD_FORMAT, migrateBoard } from './migrations/board/index.ts';
+import { BOARD_FORMAT, migrateBoard, PRESET_VERSION } from './migrations/board/index.ts';
 import type { Edge } from './plan.ts';
-
-/** The numbered preset format Koppler 0.1.0 and older read; a board's format is now its `koppler` version. */
-export const VERSION = 1;
 
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose =>
@@ -30,7 +27,7 @@ export function migrate(input: unknown): Migrated {
   // A feature board can hold no app that runs here: it is read in Discover.
   if (!isObject(nodes) || (Object.keys(nodes).length === 0 && !featureOf(input['feature'])))
     return { error: 'It has no apps.' };
-  if (typeof version === 'number' && version > VERSION)
+  if (typeof version === 'number' && version > PRESET_VERSION)
     return { error: `It was saved by a newer Koppler (preset format ${String(version)}). Update Koppler.` };
   // Whatever wrote it: every app is an object and the cables are a list.
   const preset: StoredPreset = {
@@ -43,7 +40,7 @@ export function migrate(input: unknown): Migrated {
   if (done.error !== undefined) return { error: `It was saved by a newer Koppler: ${done.error}.` };
   // The numbered format Koppler 0.1.0 and older read is still written, so they keep opening it.
   return {
-    preset: { ...(done.value as StoredPreset), version: VERSION },
+    preset: { ...(done.value as StoredPreset), version: PRESET_VERSION },
     migratedFrom: done.applied.length ? done.from : null,
   };
 }
@@ -198,7 +195,7 @@ export function check(input: unknown, stack: StackFacts): Checked {
     notes.push(`updated from the Koppler ${migrated.migratedFrom} format`);
   const opened: OpenedPreset = {
     name: preset.name.trim().slice(0, 80),
-    version: VERSION,
+    version: PRESET_VERSION,
     koppler: BOARD_FORMAT.version,
     nodes,
     edges,
