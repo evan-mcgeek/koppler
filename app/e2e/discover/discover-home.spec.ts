@@ -120,6 +120,8 @@ test("a feature board's walk-through lights one step and dims the rest; a picked
   await expect(page.getByRole('status', { name: 'Step 1.2' })).toContainText('Step 2 of 2');
   await page.getByRole('button', { name: 'End', exact: true }).click();
   await expect(page.getByRole('status', { name: /^Step / })).toHaveCount(0);
+  // The last step's refit must end first: a card that moves under the press is dragged, not picked.
+  await expect(page.locator('.map[data-moving]')).toHaveCount(0);
   await card(page, 'orders').click();
   await expect(page.getByRole('complementary', { name: 'Orders API' }).locator('.host')).toHaveText(
     'https://orders.qa.acme.example',

@@ -26,6 +26,8 @@ import { toasts } from '../page/toast.svelte.ts';
 import { engine } from './elk.ts';
 import { stack } from '../stacks/stack.svelte.ts';
 import { doc } from './doc.svelte.ts';
+import { modes } from './mode.svelte.ts';
+import { view } from './layout/view.svelte.ts';
 import { notesOf, discoverOf, discoverKept, layoutOf, placeIn, keptCable, card, keptLayout } from './kept.ts';
 import {
   type CableEdge,
@@ -61,68 +63,17 @@ class Board {
   hovered = $state.raw<string | null>(null);
   /** A protected environment (production, usually): local code runs against its real data. */
   protected = $derived(stack.guarded.includes(this.env));
-  /** Set by the flow once it is up. */
-  toFlow: (at: Point) => Point = at => at;
-  zoom: () => number = () => 1;
 
   /** An exported page: Discover to read, with nothing to change and nowhere to save. */
   viewOnly = $state(false);
-  infraBoxes = $derived(
-    new Map<string, Box>(
-      doc.infra.map(({ id, position, measured }) => [
-        id,
-        { ...this.shown(position, id), w: measured?.width ?? TUNNEL.w, h: measured?.height ?? TUNNEL.h },
-      ]),
-    ),
-  );
-  /** Presenting: the board alone, full screen. */
-  present = $state(false);
-  /** Full screen is being changed from here: the browser's word about it is not the user leaving.  */
-  entering = false;
-  /** Zoomed out or in Live the cards are short, each in the room its full form takes. */
-  brief = $state(false);
   /** An area is being dragged out to select cards: what it picks is not settled until it is let go. */
   selecting = $state(false);
   /** Zoomed out in Edit with one app card picked: its choices show in the panel beside the board. */
   panelCard = $derived.by(() => {
-    if (!this.brief || this.live || this.present || this.selecting) return undefined;
+    if (!view.brief || modes.live || modes.present || this.selecting) return undefined;
     const picked = doc.nodes.filter(node => node.selected);
     return picked.length === 1 ? picked[0] : undefined;
   });
-  /** Each card's height in full, as last drawn so: short, it is drawn in the middle of that room. */
-  fullHeights = $state.raw<Record<string, number>>({});
-  /**
-   * How far down a short card is drawn inside the room its full form takes: centred on the full card's middle, so the
-   * cables on its sides stay where they were when the board is zoomed across.
-   */
-  #insets = $derived(
-    new Map(
-      [...doc.nodes, ...doc.infra].map(({ id, measured }) => {
-        const height = measured?.height ?? 0;
-        const full = this.fullHeights[id] ?? 0;
-        return [id, this.brief && height && full > height ? (full - height) / 2 : 0] as const;
-      }),
-    ),
-  );
-  /** Where a card kept at this place is drawn, and back: short, in the middle of its full form's room, so nothing on
-   *  the board moves as it is zoomed across: the board only scales. */
-  shown = (at: Point, id = ''): Point => ({ x: at.x, y: at.y + (this.#insets.get(id) ?? 0) });
-  stored = (at: Point, id = ''): Point => ({ x: at.x, y: at.y - (this.#insets.get(id) ?? 0) });
-  /** Where a card let go at this place is kept. */
-  dropped(id: string, at: Point): Point {
-    return this.stored(at, id);
-  }
-
-  /** The cards as drawn. */
-  boxes = $derived(
-    new Map<string, Box>(
-      doc.nodes.flatMap(({ id, position, measured }) =>
-        measured?.width && measured.height
-          ? [[id, { ...this.shown(position, id), w: measured.width, h: measured.height }]]
-          : [],
-      ),
-    ),
-  );
   // A database on this Mac brings no tunnel or hosts entry.
   /** The stack's facts, as Discover reads them. */
   get facts() {
@@ -515,9 +466,9 @@ class Board {
 
   /** How much of a card's bottom edge the tunnel cards under it cover, and whether they sit at its right end. */
   #coveredBelow(id: string) {
-    const card = this.boxes.get(id);
+    const card = view.boxes.get(id);
     const under = this.ledBy(id)
-      .flatMap(key => this.infraBoxes.get(key) ?? [])
+      .flatMap(key => view.infraBoxes.get(key) ?? [])
       .filter(box => card && box.y > card.y && box.x < card.x + card.w && box.x + box.w > card.x);
     return {
       covered: under.length ? Math.max(...under.map(box => box.w + 12)) : 0,
@@ -525,7 +476,7 @@ class Board {
     };
   }
   ends = $derived(
-    endOffsets(doc.cables, { cardOf: id => this.boxes.get(id), coveredBelow: id => this.#coveredBelow(id) }),
+    endOffsets(doc.cables, { cardOf: id => view.boxes.get(id), coveredBelow: id => this.#coveredBelow(id) }),
   );
 
   /**
@@ -535,7 +486,7 @@ class Board {
   #beside(
     id: string,
     cards: InfraNode[],
-    size: Size = this.boxes.get(id) ?? { w: 260, h: 200 },
+    size: Size = view.boxes.get(id) ?? { w: 260, h: 200 },
     ownOnly = false,
     at?: Side,
   ): InfraNode[] {
@@ -547,7 +498,7 @@ class Board {
     let y = side === 'bottom' ? box.y + box.h + TUNNEL.gap / 2 : side === 'top' ? box.y - TUNNEL.gap / 2 : box.y;
     return cards.map(card => {
       if (!led.has(card.id)) return card;
-      const size = this.infraBoxes.get(card.id) ?? TUNNEL;
+      const size = view.infraBoxes.get(card.id) ?? TUNNEL;
       if (side === 'top') y -= size.h;
       const x = side === 'right' ? box.x + box.w + TUNNEL.gap : side === 'left' ? box.x - TUNNEL.gap - size.w : box.x;
       const placed = { ...card, position: { x, y } };
@@ -577,7 +528,7 @@ class Board {
       const { y } = card.position;
       for (const app of apps) {
         const aw = app.measured?.width;
-        const ah = Math.max(app.measured?.height ?? 0, this.fullHeights[app.id] ?? 0);
+        const ah = Math.max(app.measured?.height ?? 0, view.fullHeights[app.id] ?? 0);
         if (!aw || !ah) continue;
         const { x: ax, y: ay } = app.position;
         if (x >= ax + aw || ax >= x + w || y >= ay + ah || ay >= y + h) continue;
@@ -590,14 +541,14 @@ class Board {
     let result = cards;
     for (const { id, position, measured } of apps) {
       // Zoomed out the card is short; the board is kept for its full size, when that is known.
-      const height = Math.max(measured?.height ?? 0, this.brief ? (this.fullHeights[id] ?? 0) : 0);
+      const height = Math.max(measured?.height ?? 0, view.brief ? (view.fullHeights[id] ?? 0) : 0);
       const width = measured?.width;
       if (!height || !width) continue;
       const own = new Set(this.ownedBy(id));
       const led = new Set(this.ledBy(id));
       const under = result
         .filter(card => {
-          const w = this.infraBoxes.get(card.id)?.w ?? TUNNEL.w;
+          const w = view.infraBoxes.get(card.id)?.w ?? TUNNEL.w;
           return (
             led.has(card.id) &&
             card.position.y >= position.y &&
@@ -618,7 +569,7 @@ class Board {
           card.position.y >= Math.max(bottom, floor) ? card.position.y : Math.max(bottom + TUNNEL.gap / 2, floor);
         if (y !== card.position.y) moved[card.id] = y;
         // The next one moves only where it would overlap this one: a stack keeps its own spacing.
-        bottom = y + (this.infraBoxes.get(card.id)?.h ?? TUNNEL.h);
+        bottom = y + (view.infraBoxes.get(card.id)?.h ?? TUNNEL.h);
       }
       if (Object.keys(moved).length)
         result = result.map(card => {
@@ -788,7 +739,7 @@ class Board {
   /** The cards as the flow draws them: short ones in the middle of their full form's room. */
   flowNodes(): (CardNode | InfraNode)[] {
     return [...doc.nodes, ...doc.infra].map(node => {
-      const position = this.shown(node.position, node.id);
+      const position = view.shown(node.position, node.id);
       this.#handed.set(node.id, position);
       return { ...node, position };
     });
@@ -820,11 +771,11 @@ class Board {
                 : this.#align(drawnNode.id, drawnNode.position, snapped),
           }
         : drawnNode;
-      if (at?.dragging && !node.dragging) return { ...node, position: this.dropped(node.id, node.position) };
-      const was = at && (this.#handed.get(at.id) ?? this.shown(at.position, at.id));
+      if (at?.dragging && !node.dragging) return { ...node, position: view.dropped(node.id, node.position) };
+      const was = at && (this.#handed.get(at.id) ?? view.shown(at.position, at.id));
       return at && was?.x === node.position.x && was.y === node.position.y
         ? { ...node, position: at.position }
-        : { ...node, position: this.stored(node.position, node.id) };
+        : { ...node, position: view.stored(node.position, node.id) };
     }) as (CardNode | InfraNode)[];
     // What snapped shows while the drag lasts; a card let go shows nothing.
     const shown = drawn.every(node => !node.dragging) ? [] : snapped;
@@ -846,14 +797,14 @@ class Board {
       // Only growing in the same form moves what is under it: a change of form is drawn in the full form's room.
       const by = settled && last?.brief === brief && height ? height - last.height : 0;
       if (by) grew[id] = { bottom: last?.height ?? 0, by };
-      const box = this.boxes.get(id);
+      const box = view.boxes.get(id);
       if (by && box) {
         const under = (other: Box | undefined) =>
           !!other && other.y >= box.y + (last?.height ?? 0) && other.x < box.x + box.w && box.x < other.x + other.w;
-        for (const below of apps.filter(node => node.id !== id && under(this.boxes.get(node.id))))
+        for (const below of apps.filter(node => node.id !== id && under(view.boxes.get(node.id))))
           infra = this.followed(below.id, { x: 0, y: by }, infra);
         apps = apps.map(node =>
-          node.id !== id && under(this.boxes.get(node.id))
+          node.id !== id && under(view.boxes.get(node.id))
             ? { ...node, position: { x: node.position.x, y: node.position.y + by } }
             : node,
         );
@@ -879,9 +830,9 @@ class Board {
 
   /** Where a dragged card goes so that its nearest almost straight cable is straight: each way, the smallest step. */
   #straight(id: string, to: Point, snapped: string[]): Point {
-    const box = this.boxes.get(id);
+    const box = view.boxes.get(id);
     if (!box) return to;
-    const near = SNAP / (this.view?.zoom ?? 1);
+    const near = SNAP / (view.place?.zoom ?? 1);
     const moved = { ...box, x: to.x, y: to.y };
     const end = (index: number, which: 'from' | 'to', card: Box) => {
       const one = doc.cables[index];
@@ -898,7 +849,7 @@ class Board {
       const mine = one.from === id ? 'from' : one.to === id ? 'to' : null;
       if (!mine || one.from === one.to) return;
       const theirs = mine === 'from' ? 'to' : 'from';
-      const other = this.boxes.get(one[theirs]);
+      const other = view.boxes.get(one[theirs]);
       if (!other || doc.nodes.some(node => node.id === one[theirs] && node.dragging)) return;
       const here = end(index, mine, moved);
       const there = end(index, theirs, other);
@@ -918,7 +869,7 @@ class Board {
       ...this.flows.flatMap(flow => (flow.from === id ? [flow.to] : flow.to === id ? [flow.from] : [])),
     ].filter(partner => !own.has(partner));
     for (const partner of new Set(partners)) {
-      const other = this.infraBoxes.get(partner);
+      const other = view.infraBoxes.get(partner);
       if (!other || doc.infra.some(card => card.id === partner && card.dragging)) continue;
       const gapX = Math.max(other.x - (moved.x + moved.w), moved.x - (other.x + other.w));
       const gapY = Math.max(other.y - (moved.y + moved.h), moved.y - (other.y + other.h));
@@ -941,9 +892,9 @@ class Board {
    * across the way the link runs, when that is close.
    */
   #align(id: string, to: Point, snapped: string[]): Point {
-    const box = this.infraBoxes.get(id);
+    const box = view.infraBoxes.get(id);
     if (!box) return to;
-    const near = SNAP / (this.view?.zoom ?? 1);
+    const near = SNAP / (view.place?.zoom ?? 1);
     const me = { ...box, x: to.x, y: to.y };
     const partners = [
       ...this.links.filter(link => link.to === id).map(link => link.from),
@@ -953,7 +904,7 @@ class Board {
     let x: Snap | undefined;
     let y: Snap | undefined;
     for (const partner of new Set(partners)) {
-      const other = this.boxes.get(partner) ?? this.infraBoxes.get(partner);
+      const other = view.boxes.get(partner) ?? view.infraBoxes.get(partner);
       if (!other || [...doc.nodes, ...doc.infra].some(node => node.id === partner && node.dragging)) continue;
       const gapX = Math.max(other.x - (me.x + me.w), me.x - (other.x + other.w));
       const gapY = Math.max(other.y - (me.y + me.h), me.y - (other.y + other.h));
@@ -972,34 +923,24 @@ class Board {
   /** The cables and links a dragged card has snapped straight, shown while the drag lasts. */
   snapped = $state.raw<string[]>([]);
 
-  /** Where the board was left: its zoom and position. Unset until one is known. */
-  view = $state.raw<{ x: number; y: number; zoom: number } | undefined>();
   /** Whether the last change reached the server. */
   unsaved = $state(false);
   #kept: SavedBoard = {};
 
-  /** The Live view: the same board, in the same places, as read-only cards with their state. */
-  live = $state(false);
-  /** Discover: how the stack fits together, the board's apps marked, read from its facts. Nothing runs from it. */
-  discovering = $state(false);
-  /** What Discover handed to Plan: how many were picked, the apps put on the board, and the cards that stay deployed. */
-  fromDiscover = $state.raw<{ picked: number; running: string[]; leftOut: string[] } | null>(null);
   goDiscover(): void {
-    if (this.discovering) return;
+    if (modes.discovering) return;
     this.goEdit();
     this.commit();
-    if (!doc.feature) this.doors = { ...this.doors, run: doc.name ?? undefined };
-    this.discovering = true;
+    if (!doc.feature) modes.doors = { ...modes.doors, run: doc.name ?? undefined };
+    modes.setDiscovering(true);
   }
-  /** Each door's last board: Run's run board, and Discover's feature board (none: the whole stack). */
-  doors = $state.raw<{ run?: string | undefined; discover?: string | undefined }>({});
   /** A board of yours or the team's, by name; yours first. */
   boardNamed(name: string | undefined): StoredPreset | undefined {
     return name === undefined ? undefined : [...this.own, ...stack.team].find(one => one.name === name);
   }
   /** The run board Run was last on, or a new one. A feature board in its place is never left running anything. */
   #backToRun(): void {
-    const last = this.boardNamed(this.doors.run);
+    const last = this.boardNamed(modes.doors.run);
     if (last && !last['feature'] && !this.openBoard(last).error) return;
     this.newBoard();
   }
@@ -1009,15 +950,15 @@ class Board {
    */
   toDoor(to: 'discover' | 'run'): void {
     if (to === 'discover') {
-      if (this.discovering) return;
-      const flow = this.boardNamed(this.doors.discover);
+      if (modes.discovering) return;
+      const flow = this.boardNamed(modes.doors.discover);
       this.goDiscover();
       if (flow?.['feature']) this.openBoard(flow);
       return;
     }
     if (doc.feature) {
       this.commit();
-      this.doors = { ...this.doors, discover: doc.name ?? undefined };
+      modes.doors = { ...modes.doors, discover: doc.name ?? undefined };
       this.#backToRun();
     }
     this.goEdit();
@@ -1028,7 +969,7 @@ class Board {
    */
   planIn(to: string | undefined, flow: string | null): void {
     this.commit();
-    if (doc.feature) this.doors = { ...this.doors, discover: doc.name ?? undefined };
+    if (doc.feature) modes.doors = { ...modes.doors, discover: doc.name ?? undefined };
     const kept = this.boardNamed(to);
     if (kept && !kept['feature'] && !this.openBoard(kept).error) {
       if (!doc.flow && flow) doc.flow = flow;
@@ -1045,33 +986,32 @@ class Board {
   openFlow(flow: StoredPreset | null): { notes: string[]; error?: undefined } | { error: string } {
     this.goDiscover();
     if (!flow) {
-      this.doors = { ...this.doors, discover: undefined };
+      modes.doors = { ...modes.doors, discover: undefined };
       if (doc.feature) this.#backToRun();
       return { notes: [] };
     }
     this.commit();
     const opened = this.openBoard(flow);
-    if (!opened.error) this.doors = { ...this.doors, discover: flow.name };
+    if (!opened.error) modes.doors = { ...modes.doors, discover: flow.name };
     return opened;
   }
-  #edit = '';
-  #keptEdit: SavedBoard = {};
 
   /** Shows the board as it runs. What Edit holds (the cards beside a card that changes size, the undo history) is put aside untouched. */
   goLive(): void {
-    this.discovering = false;
-    if (this.live) return;
+    if (modes.live) return;
+    modes.setDiscovering(false);
     this.commit();
-    this.#keptEdit = this.saved();
-    this.#edit = doc.content();
-    this.live = true;
+    modes.mode = { kind: 'live', edit: doc.content(), kept: this.saved() };
   }
   /** Back to the board as it was left in Edit. */
   goEdit(): void {
-    this.discovering = false;
-    if (!this.live) return;
-    this.setContent(this.#edit);
-    this.live = false;
+    const now = modes.mode;
+    if (now.kind !== 'live') {
+      modes.setDiscovering(false);
+      return;
+    }
+    this.setContent(now.edit);
+    modes.mode = { kind: 'edit' };
   }
 
   /** Puts back a board held as text: its cards, cables and the cards beside them. */
@@ -1341,12 +1281,12 @@ class Board {
   }
   /** A feature board: named at once, empty until its request or first app, and shown in Discover. */
   newFeature(named = 'New feature'): void {
-    if (!doc.feature) this.doors = { ...this.doors, run: doc.name ?? undefined };
+    if (!doc.feature) modes.doors = { ...modes.doors, run: doc.name ?? undefined };
     this.newBoard();
     doc.name = this.uniqueName(named);
     doc.feature = { request: '', cards: [], phases: [] };
     this.goDiscover();
-    this.doors = { ...this.doors, discover: doc.name };
+    modes.doors = { ...modes.doors, discover: doc.name };
   }
   /** A board to start from: empty, and named once it holds an app. */
   newBoard(): void {
@@ -1439,10 +1379,6 @@ class Board {
     return [card(app, at, chosen)];
   }
 
-  /** Set by the flow once it is up: the board's place on the page, and a way to bring a card to its middle. */
-  area: () => DOMRect = () => new DOMRect();
-  show: (id: string) => void = () => undefined;
-
   /** The stack read again after it changed (Settings saved), in place: the page, and full screen, stay. */
   /** The read under way: reads run one after another, so an older one never lands over a newer one. */
   #reading: Promise<void> = Promise.resolve();
@@ -1470,11 +1406,11 @@ class Board {
     this.open(loaded);
     // A view picked while the stack was read again stays picked, unless another stack came back.
     if (stack.dir !== dir || JSON.stringify(now) === JSON.stringify(asked)) return;
-    this.view = now.view;
+    view.place = now.view;
     if (now.discovering) this.goDiscover();
-    else this.discovering = false;
+    else modes.setDiscovering(false);
   }
-  #looking = () => ({ discovering: this.discovering, view: this.view });
+  #looking = () => ({ discovering: modes.discovering, view: view.place });
   /** Puts the board the server kept on screen: the stack's apps where they were left, and their cables. */
   open(loaded: Loaded): void {
     stack.read(loaded);
@@ -1486,7 +1422,7 @@ class Board {
       const at = saved?.nodes?.[app.id];
       return at && !app.schedule ? [card(app, { x: at.x, y: at.y }, at)] : [];
     });
-    this.fullHeights = Object.fromEntries(
+    view.fullHeights = Object.fromEntries(
       Object.entries(saved?.nodes ?? {}).flatMap(([id, at]) =>
         typeof at?.['full'] === 'number' && at['full'] > 0 ? [[id, at['full']]] : [],
       ),
@@ -1502,9 +1438,9 @@ class Board {
     this.own = (Array.isArray(saved?.['presets']) ? saved['presets'] : []) as StoredPreset[];
     this.#seen = this.own.map(one => one.name);
     this.scratch = saved?.['scratch'] === true;
-    this.discovering = saved?.['discovering'] === true;
+    modes.setDiscovering(saved?.['discovering'] === true);
     const doors = (saved?.['doors'] ?? {}) as { run?: unknown; discover?: unknown };
-    this.doors = {
+    modes.doors = {
       ...(typeof doors.run === 'string' && { run: doors.run }),
       ...(typeof doors.discover === 'string' && { discover: doors.discover }),
     };
@@ -1522,12 +1458,12 @@ class Board {
     doc.discover = discoverOf(saved?.['discover']);
     doc.feature = featureOf(saved?.['feature']);
     // A feature board is Discover's: one kept open in Plan before the doors opens there.
-    if (doc.feature) this.discovering = true;
+    if (doc.feature) modes.setDiscovering(true);
     doc.handArea = typeof saved?.['area'] === 'string' ? saved['area'] : null;
     doc.flow = typeof saved?.['flow'] === 'string' ? saved['flow'] : null;
     doc.pinned = (Array.isArray(saved?.['outside']) ? saved['outside'] : []) as string[];
     const { zoom, pan } = saved ?? {};
-    this.view = zoom && pan ? { x: pan.x, y: pan.y, zoom } : undefined;
+    view.place = zoom && pan ? { x: pan.x, y: pan.y, zoom } : undefined;
     this.#unhide();
     // After the view: a new card goes on a spot that is on screen.
     this.syncInfra((saved?.infra ?? {}) as Record<string, Point | undefined>);
@@ -1581,18 +1517,18 @@ class Board {
   /** Keeps the board on screen where it lives, before it is saved. */
   commit(): void {
     // Mid-drag the board is not kept yet: letting go is the change.
-    if (!this.live && !doc.nodes.some(node => node.dragging)) this.#keep();
+    if (!modes.live && !doc.nodes.some(node => node.dragging)) this.#keep();
   }
   /** Everything the saved board is made of, read to hear of a change without putting the board together. */
   get changes(): readonly unknown[] {
     return [
       this.#registry,
-      this.live,
+      modes.live,
       this.env,
       doc.name,
       this.scratch,
-      this.discovering,
-      this.view,
+      modes.discovering,
+      view.place,
       doc.nodes,
       doc.edges,
       doc.infra,
@@ -1600,7 +1536,7 @@ class Board {
       this.trash,
       this.recent,
       this.dismissed,
-      this.fullHeights,
+      view.fullHeights,
       doc.queues,
       doc.databases,
       doc.hiddenQueues,
@@ -1624,7 +1560,8 @@ class Board {
   saved(): SavedBoard {
     this.#seen = [...new Set([...this.#seen, ...this.own.map(one => one.name)])];
     // Cards change size in Live, which nudges the cards stacked under them: what is kept is the board as Edit left it.
-    if (this.live) return { ...this.#keptEdit, env: this.env };
+    const now = modes.mode;
+    if (now.kind === 'live') return { ...now.kept, env: this.env };
     const before = this.#kept.nodes ?? {};
     return {
       mode: 'auto',
@@ -1637,11 +1574,11 @@ class Board {
       trash: this.trash,
       recent: this.recent,
       scratch: this.scratch || undefined,
-      discovering: this.discovering || undefined,
-      doors: Object.keys(this.doors).length ? this.doors : undefined,
+      discovering: modes.discovering || undefined,
+      doors: Object.keys(modes.doors).length ? modes.doors : undefined,
       dismissed: this.dismissed.length ? this.dismissed : undefined,
       env: this.env,
-      ...(this.view && { zoom: this.view.zoom, pan: { x: this.view.x, y: this.view.y } }),
+      ...(view.place && { zoom: view.place.zoom, pan: { x: view.place.x, y: view.place.y } }),
       nodes: Object.fromEntries(
         doc.nodes.map(
           ({
@@ -1677,7 +1614,7 @@ class Board {
               changes,
               libraries: libraries?.length ? libraries : undefined,
               shownTunnels: shownTunnels && Object.keys(shownTunnels).length ? shownTunnels : undefined,
-              full: this.fullHeights[id],
+              full: view.fullHeights[id],
             },
           ],
         ),
@@ -1706,16 +1643,16 @@ class Board {
     const app = stack.app(id);
     if (!app || app.outside || app.schedule || !app.cloned || doc.nodes.some(node => node.id === id)) return;
     if (dropped) {
-      const at = this.toFlow(dropped);
-      this.#addOnly(card(app, this.stored({ x: at.x - PLACE.w / 2, y: at.y - 22 })));
+      const at = view.toFlow(dropped);
+      this.#addOnly(card(app, view.stored({ x: at.x - PLACE.w / 2, y: at.y - 22 })));
       return;
     }
-    const view = this.area();
-    const from = this.toFlow({ x: view.left, y: view.top });
-    const to = this.toFlow({ x: view.right, y: view.bottom });
+    const screen = view.area();
+    const from = view.toFlow({ x: screen.left, y: screen.top });
+    const to = view.toFlow({ x: screen.right, y: screen.bottom });
     // A card added a moment ago is not measured yet: it takes a card's usual room where it is.
     const taken = doc.nodes.map(
-      ({ id, position }) => this.boxes.get(id) ?? { ...this.shown(position, id), w: PLACE.w, h: PLACE.h },
+      ({ id, position }) => view.boxes.get(id) ?? { ...view.shown(position, id), w: PLACE.w, h: PLACE.h },
     );
     const free = (x: number, y: number) =>
       taken.every(
@@ -1747,7 +1684,7 @@ class Board {
       if (spot) break;
     }
     const step = doc.nodes.length * 32;
-    this.#addOnly(card(app, this.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
+    this.#addOnly(card(app, view.stored(spot ?? { x: from.x + 48 + step, y: from.y + 48 + step })));
   }
   /** Selects every card on the board, apps and the cards beside them, so they move or go together. */
   selectAll(): void {
@@ -1781,7 +1718,7 @@ class Board {
   /** The app's name in the log of every app: the user's own short one, else its name. */
   /** A cable between two cards, on the sides that face each other. */
   connect(from: string, to: string): void {
-    const size = (id: string) => this.boxes.get(id) ?? { w: 260, h: 160 };
+    const size = (id: string) => view.boxes.get(id) ?? { w: 260, h: 160 };
     // From the cards themselves: one added a moment ago has a place before it has a size.
     const at = Object.fromEntries(doc.nodes.map(({ id, position }) => [id, position]));
     const drawn = cable(from, to, sidesFor(at, { from, to }, 'down', size));
@@ -1826,7 +1763,7 @@ class Board {
    * Arrange: places the cards, picks each cable's sides and its order along them, and drops the waypoints.
    * Pressed again on the board as it left it, it gives the next of its layouts.
    */
-  async arrange(card = (id: string): Size => this.boxes.get(id) ?? { w: 260, h: 160 }): Promise<void> {
+  async arrange(card = (id: string): Size => view.boxes.get(id) ?? { w: 260, h: 160 }): Promise<void> {
     const key = () => JSON.stringify(doc.nodes.map(({ id, position }) => [id, position.x, position.y]));
     const was = key();
     let version = was === this.#arranged.key ? this.#arranged.version + 1 : 0;
@@ -1850,7 +1787,7 @@ class Board {
     const size = (id: string) => {
       const led = this.ledBy(id)
         .filter(key => this.ownedBy(id).includes(key))
-        .map(key => this.infraBoxes.get(key) ?? TUNNEL);
+        .map(key => view.infraBoxes.get(key) ?? TUNNEL);
       const { w, h } = card(id);
       if (!led.length) return { w, h };
       const tall = led.reduce((sum, box) => sum + box.h + TUNNEL.gap / 2, 0);
@@ -1870,7 +1807,7 @@ class Board {
       .map(({ from, to }) => ({ from: via(from), to: via(to) }))
       .filter(({ from, to }) => from !== to && onBoard(from) && onBoard(to));
     const ids = [...doc.nodes.map(node => node.id), ...joined];
-    const sizeOf = (id: string) => (joined.includes(id) ? (this.infraBoxes.get(id) ?? { w: 220, h: 70 }) : size(id));
+    const sizeOf = (id: string) => (joined.includes(id) ? (view.infraBoxes.get(id) ?? { w: 220, h: 70 }) : size(id));
     const laid = await layOut(
       ids.map(id => ({ id, ...sizeOf(id) })),
       [...links, ...flows].map((link, n) => ({ id: String(n), ...link })),
@@ -1897,6 +1834,93 @@ class Board {
     return true;
   }
 
+  // How the board is shown, until each caller reads it from the view and mode stores.
+  get live(): boolean {
+    return modes.live;
+  }
+  get discovering(): boolean {
+    return modes.discovering;
+  }
+  set discovering(on: boolean) {
+    modes.setDiscovering(on);
+  }
+  get present(): boolean {
+    return modes.present;
+  }
+  set present(value: boolean) {
+    modes.present = value;
+  }
+  get entering(): boolean {
+    return modes.entering;
+  }
+  set entering(value: boolean) {
+    modes.entering = value;
+  }
+  get doors(): { run?: string | undefined; discover?: string | undefined } {
+    return modes.doors;
+  }
+  set doors(value: { run?: string | undefined; discover?: string | undefined }) {
+    modes.doors = value;
+  }
+  get fromDiscover(): { picked: number; running: string[]; leftOut: string[] } | null {
+    return modes.fromDiscover;
+  }
+  set fromDiscover(value: { picked: number; running: string[]; leftOut: string[] } | null) {
+    modes.fromDiscover = value;
+  }
+  get brief(): boolean {
+    return view.brief;
+  }
+  set brief(value: boolean) {
+    view.brief = value;
+  }
+  get fullHeights(): Record<string, number> {
+    return view.fullHeights;
+  }
+  set fullHeights(value: Record<string, number>) {
+    view.fullHeights = value;
+  }
+  get toFlow(): (at: Point) => Point {
+    return view.toFlow;
+  }
+  set toFlow(value: (at: Point) => Point) {
+    view.toFlow = value;
+  }
+  get zoom(): () => number {
+    return view.zoom;
+  }
+  set zoom(value: () => number) {
+    view.zoom = value;
+  }
+  get area(): () => DOMRect {
+    return view.area;
+  }
+  set area(value: () => DOMRect) {
+    view.area = value;
+  }
+  get show(): (id: string) => void {
+    return view.show;
+  }
+  set show(value: (id: string) => void) {
+    view.show = value;
+  }
+  get view(): { x: number; y: number; zoom: number } | undefined {
+    return view.place;
+  }
+  set view(value: { x: number; y: number; zoom: number } | undefined) {
+    view.place = value;
+  }
+  get boxes(): Map<string, Box> {
+    return view.boxes;
+  }
+  get infraBoxes(): Map<string, Box> {
+    return view.infraBoxes;
+  }
+  shown = (at: Point, id = ''): Point => view.shown(at, id);
+  stored = (at: Point, id = ''): Point => view.stored(at, id);
+  dropped(id: string, at: Point): Point {
+    return view.dropped(id, at);
+  }
   // The board's content, until each caller reads it from the doc store.
   get name(): string | null {
     return doc.name;
