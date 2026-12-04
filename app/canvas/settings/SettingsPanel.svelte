@@ -15,7 +15,7 @@
   import JobSchedule from './JobSchedule.svelte';
   import EnvOverrides from './EnvOverrides.svelte';
   import SettingsField from './SettingsField.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { reading } from '../board/library/reading.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
   import { post } from '../page/data.ts';
   import { live } from '../board/live.svelte.ts';
@@ -296,7 +296,7 @@
     }
     dialog?.close();
     // What the board shows comes from the stack: it is read again with what was saved.
-    if (changed) void board.reload();
+    if (changed) void reading.reload();
   };
 </script>
 

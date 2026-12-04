@@ -26,7 +26,7 @@
   import AreaFilter from '../board/AreaFilter.svelte';
   import { areaNames, chosen } from '../board/areas.svelte.ts';
   import { isLight, appearance } from '../settings/appearance.svelte.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { modes } from '../board/mode.svelte.ts';
   import { reach } from '../board/infra/reach.svelte.ts';
@@ -453,10 +453,10 @@
     if (key === '/') {
       ev.preventDefault();
       finding = true;
-    } else if (key === 'e' && !board.viewOnly) board.toDoor('run');
-    else if (key === 'l' && live.running && !board.viewOnly) {
-      board.toDoor('run');
-      board.goLive();
+    } else if (key === 'e' && !modes.viewOnly) doors.toDoor('run');
+    else if (key === 'l' && live.running && !modes.viewOnly) {
+      doors.toDoor('run');
+      doors.goLive();
     } else if (key === 'f') void fit();
     else if (key === 'p') void presentMap();
     else if (doc.feature && (key === 'arrowright' || key === 'arrowleft')) {
@@ -515,7 +515,7 @@
           class="primary"
           type="button"
           onclick={() => {
-            board.toDoor('run');
+            doors.toDoor('run');
           }}>Add apps</button
         >
       </div>
@@ -873,7 +873,7 @@
               discovered.last = null;
             }}>Clear</button
           >
-          {#if board.viewOnly}{:else if runnable.length}
+          {#if modes.viewOnly}{:else if runnable.length}
             <button
               class="primary"
               type="button"
@@ -975,7 +975,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
               ><GitBranch size={14} aria-hidden="true" />{lastApp.changed}{callers.length
                 ? `. ${list(callers)} ${callers.length === 1 ? 'calls' : 'call'} it.`
                 : ''}</span
-            >{/if}{:else if lastStack && !lastStack.outside && !board.viewOnly}<span class="where">On GitHub</span>{/if}
+            >{/if}{:else if lastStack && !lastStack.outside && !modes.viewOnly}<span class="where">On GitHub</span>{/if}
         {#if lastStack?.slug}<span class="slug">{lastStack.slug}</span>{/if}
         {#if lastHost}<span class="slug host" title="Where the deployed one answers on {stack.env.toUpperCase()}"
             >{lastHost}</span
@@ -1016,7 +1016,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
                         >Step{numbers.length > 1 ? 's' : ''}
                         {numbers.join(', ')}{step.step.proposed ? ', proposed' : ''}</span
                       >{:else}<span>Not in this feature</span>
-                      {#if !board.viewOnly && !link.through}<button
+                      {#if !modes.viewOnly && !link.through}<button
                           class="text"
                           type="button"
                           onclick={() => {
@@ -1025,7 +1025,7 @@ Schedule on {lastData.job.env.toUpperCase()}. Every environment in Settings"
                         >{/if}{/if}
                   </span>
                 {/if}
-                {#if board.viewOnly}{#if link.sure === 'found'}<span class="detail"
+                {#if modes.viewOnly}{#if link.sure === 'found'}<span class="detail"
                       ><span>Found in code, not confirmed</span></span
                     >{/if}{:else if link.sure === 'found' && !link.through && !discovered.stepOf(link)?.step.proposed}
                   <span class="detail">

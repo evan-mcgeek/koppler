@@ -4,7 +4,8 @@
   import type { StoredPreset } from '../../src/core/boards/presets.ts';
   import { CATEGORIES, countsOf } from '../../src/core/map/categories.ts';
   import { featureOf, openComments } from '../../src/core/boards/feature.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { reach } from '../board/infra/reach.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
@@ -20,7 +21,7 @@
     return CATEGORIES.flatMap(one => (counts[one.id] ? [counted(counts[one.id] ?? 0, one.one)] : [])).join(' · ');
   });
   const flows = $derived(
-    [...stack.team, ...board.own]
+    [...stack.team, ...library.own]
       .filter(one => one['feature'])
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())),
   );
@@ -46,7 +47,7 @@
     ev.preventDefault();
     const words = question.trim();
     if (!words) return;
-    board.newFeature(words.replace(/[?.!\s]+$/, '').slice(0, 80) || 'New feature');
+    doors.newFeature(words.replace(/[?.!\s]+$/, '').slice(0, 80) || 'New feature');
     void discovered.describe(words);
     question = '';
   };

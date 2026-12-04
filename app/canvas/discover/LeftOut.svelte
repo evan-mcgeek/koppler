@@ -2,7 +2,7 @@
   // After Plan a run with these: what was picked in Discover, the apps put on the board, and what stays deployed. An app
   // not cloned here can be cloned; a queue, database, resource or outside system never runs here.
   import X from '@lucide/svelte/icons/x';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
   import { modes } from '../board/mode.svelte.ts';
   import { reach } from '../board/infra/reach.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
@@ -39,7 +39,7 @@
         class="text"
         type="button"
         onclick={() => {
-          board.toDoor('discover');
+          doors.toDoor('discover');
         }}>Back to Discover</button
       >
     </p>

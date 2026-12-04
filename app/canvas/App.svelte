@@ -45,7 +45,11 @@
   import { discovered } from './discover/discover.svelte.ts';
   import StackPicker from './stacks/StackPicker.svelte';
   import Toast from './page/Toast.svelte';
-  import { board } from './board/board.svelte.ts';
+  import { doors } from './board/library/doors.svelte.ts';
+  import { library } from './board/library/library.svelte.ts';
+  import { opening } from './board/library/opening.svelte.ts';
+  import { reading } from './board/library/reading.svelte.ts';
+  import { saving } from './board/library/saving.svelte.ts';
   import { doc } from './board/doc.svelte.ts';
   import { infraCards } from './board/infra/cards.svelte.ts';
   import { modes } from './board/mode.svelte.ts';
@@ -81,16 +85,16 @@
   });
   // A board file can be dropped anywhere on the page, which shows where it will land.
   let dropping = $state(false);
-  let reading = $state(false);
+  let readingCode = $state(false);
   const readAgain = async () => {
-    reading = true;
+    readingCode = true;
     const said = await post<{ unread: number }>('read-again');
-    reading = false;
+    readingCode = false;
     if ('error' in said) {
       toasts.show(said.error, 'warning');
       return;
     }
-    await board.reload();
+    await reading.reload();
     if (said.unread)
       toasts.show(
         `${String(said.unread)} ${said.unread === 1 ? 'repo' : 'repos'} could not be read from GitHub: is gh signed in (gh auth status)?`,
@@ -125,7 +129,7 @@
   $effect(() => {
     if (modes.live && !live.running)
       untrack(() => {
-        board.goEdit();
+        doors.goEdit();
       });
   });
   /** A stack on its way in, from here, another tab or the terminal: the board waits until the page reloads with it. */
@@ -152,7 +156,7 @@
     // `koppler canvas --board "<name>"` opens on that board, once: a reload keeps what is opened next.
     if (hash.startsWith('#board=')) {
       const want = decodeURIComponent(hash.slice(7)).toLowerCase();
-      const asked = [...board.own, ...stack.team].find(one => one.name.toLowerCase() === want);
+      const asked = [...library.own, ...stack.team].find(one => one.name.toLowerCase() === want);
       if (asked && asked.name !== doc.name) openBoard(asked);
     }
     // With no stack the page asks for one; with a stack that has no apps yet, for its repos.
@@ -161,7 +165,7 @@
   };
   const opened = load().then(loaded => {
     if (loaded) {
-      board.open(loaded);
+      reading.open(loaded);
       live.watch();
       const hash = location.hash;
       if (hash) history.replaceState(null, '', location.pathname + location.search);
@@ -180,11 +184,11 @@
   let waiting: ReturnType<typeof setTimeout> | undefined;
   const keep = (leaving = false) => {
     clearTimeout(waiting);
-    board.commit();
-    const now = board.saved();
+    saving.commit();
+    const now = saving.saved();
     if (isKept(now, leaving)) return;
     void save(now, leaving).then(kept => {
-      board.unsaved = !kept;
+      saving.unsaved = !kept;
       // What the server did not take is tried again until it does.
       if (!kept) waiting = setTimeout(keep, 2000);
     });
@@ -221,30 +225,30 @@
   // over it. In Live it waits for Edit.
   const made: Record<string, true> = {};
   // A board opened from the terminal waits for the stack to be read again, and the edits after it wait for that board.
-  let opening = false;
+  let importing = false;
   $effect(() => {
     const edits = live.status?.boardEdits ?? [];
     if (!stack.name || modes.live) return;
     untrack(() => {
       for (const one of edits.filter(one => !made[one.id])) {
-        if (opening) return;
+        if (importing) return;
         made[one.id] = true;
         // The terminal wrote the board file itself: what this page saved last is not what the server has now.
         boardChanged();
         // A queue or database a feature step names is said by its name too.
         const name = (id: string) => (id.includes(':') ? discovered.data(id, false).name : stack.nameOf(id));
         if (one.delete) {
-          board.deleteBoard(one.board);
+          opening.deleteBoard(one.board);
           toasts.show(`The agent deleted ${one.board}. Recently deleted brings it back.`);
         } else if (one.preset) {
           const preset = one.preset;
-          opening = true;
+          importing = true;
           // The stack may have changed since this page read it: the board opens with the apps it has now.
-          void board
+          void reading
             .reload()
             .catch(() => undefined)
             .then(() => {
-              const out = board.importBoards(
+              const out = opening.importBoards(
                 preset,
                 typeof preset['source'] === 'string' ? preset['source'] : one.board,
               );
@@ -256,11 +260,11 @@
                     : `Opened ${one.board} from the terminal.`,
                 out.error === undefined ? 'message' : 'warning',
               );
-              opening = false;
+              importing = false;
               void post('board-edit-done', { id: one.id });
             });
           return;
-        } else if (board.edit(one.board, one.edit, one.create)) {
+        } else if (saving.edit(one.board, one.edit, one.create)) {
           toasts.show(
             one.create
               ? `The agent made a board, ${one.board}.`
@@ -268,7 +272,7 @@
           );
           // A board made from the terminal is the one the agent wants shown.
           const fresh =
-            one.create && runs.idle && doc.name !== one.board && board.own.find(each => each.name === one.board);
+            one.create && runs.idle && doc.name !== one.board && library.own.find(each => each.name === one.board);
           if (fresh) openBoard(fresh);
         }
         void post('board-edit-done', { id: one.id });
@@ -283,18 +287,18 @@
   $effect(() => {
     const asked = live.status?.refresh;
     if (asked === undefined) return;
-    if (refreshed !== undefined && asked !== refreshed) void untrack(() => board.reload());
+    if (refreshed !== undefined && asked !== refreshed) void untrack(() => reading.reload());
     refreshed = asked;
   });
   // A change only restarts the wait: the board is put together once, when it has been still for a moment.
   $effect(() => {
-    if (!board.changes.length || !stack.name) return;
+    if (!saving.changes.length || !stack.name) return;
     untrack(() => {
-      board.commit();
+      saving.commit();
       // What the server handed over is what it has.
       if (!handed) {
         handed = true;
-        hasBoard(board.saved());
+        hasBoard(saving.saved());
       } else waiting = setTimeout(keep, 400);
     });
     return () => {
@@ -315,7 +319,7 @@
     // ⌘1 Discover, ⌘2 Run, from anywhere.
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === '1' || ev.key === '2') && !modes.present) {
       ev.preventDefault();
-      board.toDoor(ev.key === '1' ? 'discover' : 'run');
+      doors.toDoor(ev.key === '1' ? 'discover' : 'run');
       return;
     }
     if (!(ev.metaKey || ev.ctrlKey) || ev.key !== 'Enter' || !doc.nodes.length || runs.review) return;
@@ -479,7 +483,7 @@
           name="door"
           checked={modes.discovering}
           onchange={() => {
-            board.toDoor('discover');
+            doors.toDoor('discover');
           }}
         />Discover</label
       >
@@ -489,7 +493,7 @@
           name="door"
           checked={!modes.discovering}
           onchange={() => {
-            board.toDoor('run');
+            doors.toDoor('run');
           }}
         />Run</label
       >
@@ -510,7 +514,7 @@
             name="view"
             checked={!modes.live}
             onchange={() => {
-              board.goEdit();
+              doors.goEdit();
             }}
           />Plan</label
         >
@@ -521,7 +525,7 @@
             disabled={!live.running}
             checked={modes.live}
             onchange={() => {
-              board.goLive();
+              doors.goLive();
             }}
           />Live</label
         >
@@ -569,11 +573,11 @@
       <button
         class="read-again"
         type="button"
-        aria-label={reading ? 'Reading…' : 'Read again'}
+        aria-label={readingCode ? 'Reading…' : 'Read again'}
         title="Read the code again: your clones, and the repos not cloned here from GitHub"
-        disabled={reading}
+        disabled={readingCode}
         onclick={() => void readAgain()}
-        ><Icon of={RefreshCw} size={14} /><span class="words">{reading ? 'Reading…' : 'Read again'}</span></button
+        ><Icon of={RefreshCw} size={14} /><span class="words">{readingCode ? 'Reading…' : 'Read again'}</span></button
       >
     {/if}
     <BarMenu

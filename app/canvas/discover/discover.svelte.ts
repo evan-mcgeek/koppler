@@ -18,7 +18,10 @@ import {
   type StepRef,
 } from '../../src/core/boards/feature.ts';
 import { areaNames, chosen } from '../board/areas.svelte.ts';
-import { board } from '../board/board.svelte.ts';
+import { doors } from '../board/library/doors.svelte.ts';
+import { library } from '../board/library/library.svelte.ts';
+import { opening } from '../board/library/opening.svelte.ts';
+import { reading } from '../board/library/reading.svelte.ts';
 import { doc } from '../board/doc.svelte.ts';
 import { modes } from '../board/mode.svelte.ts';
 import { placement } from '../board/layout/placement.svelte.ts';
@@ -390,7 +393,7 @@ class Discovered {
       toasts.show(said.error, 'warning');
       return;
     }
-    await board.reload();
+    await reading.reload();
     toasts.show(`${stack.nameOf(link.from)} calls ${stack.nameOf(link.to)}: kept in the stack.`);
   }
 
@@ -419,7 +422,7 @@ class Discovered {
   }
   /** A team board keeps its threads in the stack, for the team; yours keeps them on this Mac. */
   async #talk(edit: FeatureEdit): Promise<boolean> {
-    const team = !board.own.some(one => one.name === doc.name) && stack.team.some(one => one.name === doc.name);
+    const team = !library.own.some(one => one.name === doc.name) && stack.team.some(one => one.name === doc.name);
     if (!team) {
       this.editFeature(edit);
       return true;
@@ -432,7 +435,7 @@ class Discovered {
     // Shown at once on the board on screen; threads are no change to its steps, so it stays the team's.
     this.editFeature(edit);
     // The team's boards as the stack now has them, for the counts in the menus.
-    void board.reload();
+    void reading.reload();
     return true;
   }
   /** A new thread on a card or a step; the agent is asked to answer it. */
@@ -479,7 +482,7 @@ class Discovered {
       recorded = true;
     }
     this.editFeature({ accept: steps });
-    if (recorded) await board.reload();
+    if (recorded) await reading.reload();
   }
   drop(steps: StepRef[]): void {
     this.editFeature({ drop: steps });
@@ -505,19 +508,19 @@ class Discovered {
   /** The picked apps that run here go on the board in Plan; the rest stay deployed and are listed there. */
   /** The run boards the picked apps can go to: yours and the team's, never a feature board. */
   get runBoards(): string[] {
-    return [...new Set([...board.own, ...stack.team].filter(one => !one['feature']).map(one => one.name))];
+    return [...new Set([...library.own, ...stack.team].filter(one => !one['feature']).map(one => one.name))];
   }
   /** On a new run board named after the flow, or on the run board `to`. Only apps cross; the rest stay deployed. */
   planRun(to?: string): void {
     const apps = this.picked.filter(card => this.data(card, false).app);
     const leftOut = this.picked.filter(card => !this.data(card, false).app);
-    board.planIn(to, doc.feature ? doc.name : null);
+    doors.planIn(to, doc.feature ? doc.name : null);
     for (const id of apps) placement.add(id);
     // A new run board is laid out along its calls once its cards have their sizes, as Arrange does.
-    if (!to) board.opened = 'arrange';
+    if (!to) opening.opened = 'arrange';
     modes.fromDiscover = { picked: this.picked.length, running: apps, leftOut };
     this.picked = [];
-    board.goEdit();
+    doors.goEdit();
   }
 }
 

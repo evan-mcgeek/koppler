@@ -10,7 +10,8 @@
   import { atRest, breakable, noteWords, phaseName, valueWords } from '../../src/core/boards/step-text.ts';
   import { phaseFolds } from './phase-folds.svelte.ts';
   import { runs } from '../run/run.svelte.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { reach } from '../board/infra/reach.svelte.ts';
   import { stacks } from '../stacks/stacks.svelte.ts';
@@ -28,7 +29,7 @@
     route: 'routes to',
     starts: 'starts',
   };
-  const team = $derived(!board.own.some(one => one.name === doc.name));
+  const team = $derived(!library.own.some(one => one.name === doc.name));
   const name = (card: string) => discovered.data(card, false).name;
   const steps = $derived(numbered(feature));
   const recorded = $derived.by(() => {
@@ -82,7 +83,7 @@
     {steps.length === 1 ? 'step' : 'steps'}
   </p>
   <div class="request">
-    {#if board.viewOnly}
+    {#if modes.viewOnly}
       <p class="said">{feature.request}</p>
     {:else if editing}
       <!-- svelte-ignore a11y_autofocus -->
@@ -113,7 +114,7 @@
     {/if}
   </div>
   <p class="uses">
-    {#if !board.viewOnly}Uses {recorded} of the stack's links{steps.length > recorded
+    {#if !modes.viewOnly}Uses {recorded} of the stack's links{steps.length > recorded
         ? `; ${String(steps.length - recorded)} not in it yet`
         : ''}.{/if}
     {#if steps.length}
@@ -126,7 +127,7 @@
         }}>Walk through the steps</button
       >
     {/if}
-    {#if !board.viewOnly}<button
+    {#if !modes.viewOnly}<button
         class="text walk"
         type="button"
         aria-pressed={discovered.commenting}
@@ -137,7 +138,7 @@
       >{/if}
   </p>
 
-  {#if !board.viewOnly && unsummed.length}
+  {#if !modes.viewOnly && unsummed.length}
     <div class="review" role="status">
       <span
         >{unsummed.length}
@@ -192,7 +193,7 @@
               >{#if folded}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}</span
             ></button
           >
-          {#if !board.viewOnly}<button
+          {#if !modes.viewOnly}<button
               class="text quiet"
               type="button"
               aria-label="Rename {one.name}"
@@ -237,7 +238,7 @@
               type="button"
               aria-label="Step {number}: {name(step.from)} {VERB[step.kind] ?? 'calls'} {name(step.to)}"
               aria-expanded={shown.opens ? open : undefined}
-              title={board.viewOnly
+              title={modes.viewOnly
                 ? 'Pick its two cards (Shift adds them to the pick)'
                 : 'Pick its two cards, to plan a run with them (Shift adds them to the pick)'}
               onclick={ev => {
@@ -246,7 +247,7 @@
               }}
             >
               <span class="caret" aria-hidden="true"
-                >{#if shown.opens && !board.viewOnly}{#if open}<ChevronDown size={12} />{:else}<ChevronRight
+                >{#if shown.opens && !modes.viewOnly}{#if open}<ChevronDown size={12} />{:else}<ChevronRight
                       size={12}
                     />{/if}{/if}</span
               >
@@ -270,7 +271,7 @@
                     discovered.thread = { on: { step: ref } };
                   }}>Here</button
                 >
-              {:else if talks.length && !board.viewOnly}
+              {:else if talks.length && !modes.viewOnly}
                 <button
                   class="talk"
                   type="button"
@@ -280,7 +281,7 @@
                   }}>{talks.length}</button
                 >
               {/if}
-              {#if !step.proposed && !board.viewOnly}
+              {#if !step.proposed && !modes.viewOnly}
                 <button
                   class="off"
                   type="button"
@@ -324,7 +325,7 @@
                 {/if}
               </div>
             {/if}
-            {#if board.viewOnly && shown.opens}
+            {#if modes.viewOnly && shown.opens}
               <button
                 class="text details"
                 type="button"
@@ -334,7 +335,7 @@
                 }}>{open ? 'Hide details' : 'Details'}</button
               >
             {/if}
-            {#if step.proposal && !board.viewOnly}
+            {#if step.proposal && !modes.viewOnly}
               {@const proposal = step.proposal}
               <div class="proposal" aria-label="Proposed summary for step {number}">
                 <span class="label">Proposed summary</span>
@@ -421,7 +422,7 @@
     <p class="none">No steps yet. Pick a card and add its links as steps.</p>
   {/each}
 
-  {#if board.viewOnly}{:else if adding}
+  {#if modes.viewOnly}{:else if adding}
     <form
       class="add"
       onsubmit={ev => {

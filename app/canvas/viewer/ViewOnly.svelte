@@ -5,7 +5,7 @@
   import type { Exported } from '../../src/core/boards/export.ts';
   import { appearance, SCHEMES, type Scheme } from '../settings/appearance.svelte.ts';
   import BarMenu from '../page/BarMenu.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { opening } from '../board/library/opening.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { modes } from '../board/mode.svelte.ts';
   import Discover from '../discover/Discover.svelte';
@@ -29,7 +29,7 @@
     discovered.picked = [];
     discovered.last = null;
     discovered.thread = null;
-    board.openBoard(next);
+    opening.openBoard(next);
     modes.setDiscovering(true);
   };
 </script>

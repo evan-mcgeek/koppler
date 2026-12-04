@@ -17,7 +17,8 @@
   import Needs from '../run/Needs.svelte';
   import Summary from '../run/Summary.svelte';
   import Settings from '../settings/Settings.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
+  import { saving } from '../board/library/saving.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { placement } from '../board/layout/placement.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
@@ -63,7 +64,7 @@
   /** A search that finds a job opens the group. */
   const jobsShown = $derived(jobsOpen || (!!search.trim() && jobs.length > 0));
   const seeInDiscover = (app: StackApp) => {
-    board.openFlow(null);
+    doors.openFlow(null);
     discovered.picked = [app.id];
     discovered.last = app.id;
   };
@@ -92,7 +93,7 @@
   const pick = (app: StackApp, on: boolean) => {
     if (on) view.show(app.id);
     else if (app.outside) {
-      board.openFlow(null);
+      doors.openFlow(null);
       discovered.picked = [app.id];
       discovered.last = app.id;
     } else if (!app.cloned) void copyClone(app);
@@ -456,7 +457,7 @@
     <Summary />
   </section>
   <footer>
-    {#if board.unsaved}
+    {#if saving.unsaved}
       <p class="unsaved" role="alert">Not saved: the canvas server is not answering. Changes stay on this page.</p>
     {/if}
     {#if notCloned.length}

@@ -146,6 +146,12 @@ class InfraCards {
     return result;
   }
   /** Brings the tunnel cards in line with the plan: a card for each tunnel, new ones beside the app that leads them. */
+  /** Puts back a board held as text: its cards, cables and the cards beside them. */
+  restore(back: string): void {
+    const at = doc.restore(back);
+    this.syncInfra(at);
+    doc.infra = doc.infra.map(card => ({ ...card, position: at[card.id] ?? card.position }));
+  }
   syncInfra(at: Record<string, Point | undefined> = {}): void {
     const before = new Map(doc.infra.map(card => [card.id, card]));
     const fresh: string[] = [];
