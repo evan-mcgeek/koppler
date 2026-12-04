@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, fromMenu, STACK, test } from './canvas.ts';
+import { boardMenu, expect, fromMenu, STACK, test } from './canvas.ts';
 
 const apps = STACK.apps as Record<string, object>;
 const SHOP = {
@@ -55,13 +55,6 @@ const stackFile = (dir: string) => {
 };
 const kept = async (page: Page, url: string) =>
   (await (await page.request.get(`${url}data/state.json`)).json()) as { presets?: { name: string; area?: string }[] };
-const boardMenu = async (page: Page) => {
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
-  return page.getByRole('dialog', { name: 'Boards' });
-};
 const rowOf = (menu: ReturnType<Page['locator']>, name: string) => menu.locator('.row').filter({ hasText: name });
 /** The area heading a board's row sits under. */
 const headingOf = (row: ReturnType<Page['locator']>) =>

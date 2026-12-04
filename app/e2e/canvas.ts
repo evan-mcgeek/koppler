@@ -305,6 +305,14 @@ export const runningApps = (page: Page, ids: string[]) =>
     await route.fulfill({ json: { ...status, running: ids } });
   });
 
+/** Opens the board menu from the bar, as a person does. */
+export const boardMenu = async (page: Page) => {
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: /^Board:/ })
+    .click();
+  return page.getByRole('dialog', { name: 'Boards' });
+};
 /** Picks an item from a board's … menu in the open board menu, as a person does. */
 export const fromBoardMenu = async (page: Page, name: string, item: string) => {
   const menu = page.getByRole('dialog', { name: 'Boards' });

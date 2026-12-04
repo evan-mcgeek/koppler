@@ -1,6 +1,6 @@
 // `koppler reload <app> [--restart]`: hot reload a Flutter app Koppler runs, through the signals `flutter run` takes.
 import fs from 'node:fs';
-import { positional } from '../cli/output.ts';
+import { positional } from './output.ts';
 import { fail, Failure } from '../failure.ts';
 import { flutterPid } from './app-start.ts';
 import { alive, NAME, readRecord } from './processes.ts';

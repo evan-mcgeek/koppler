@@ -1,5 +1,5 @@
 // Export in the board menu: one feature board of your own, as the page `koppler export --board` writes, saved here.
-import { expect, fromBoardMenu, STACK, test } from './canvas.ts';
+import { boardMenu, expect, fromBoardMenu, STACK, test } from './canvas.ts';
 
 const step = (from: string, to: string, note: string) => ({ from, to, kind: 'call', note });
 test.use({
@@ -35,10 +35,7 @@ test('a board of your own exports from its row menu as a page with its phases an
   await expect(page.locator('.svelte-flow__node[data-id="web"]')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+1');
   await expect(page.getByRole('radio', { name: 'Discover' })).toBeChecked();
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
+  await boardMenu(page);
   const saving = page.waitForEvent('download');
   await fromBoardMenu(page, 'My checkout', 'Export');
   const download = await saving;
@@ -63,11 +60,7 @@ test('a board of your own exports from its row menu as a page with its phases an
 });
 
 test('a board that is no feature board has no Export', async ({ page }) => {
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
-  const menu = page.getByRole('dialog', { name: 'Boards' });
+  const menu = await boardMenu(page);
   await menu.locator('.row').filter({ hasText: 'Checkout' }).first().hover();
   await menu.getByRole('button', { name: 'More for Checkout', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Checkout' }).getByRole('menuitem')).not.toContainText(['Export']);

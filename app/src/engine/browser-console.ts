@@ -1,11 +1,30 @@
 // A web app set to show its browser console on its card: when it starts, its page loads the canvas server's console
 // script, through one line added to its HTML entry file. The line is a temporary change: Stop takes it out.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { consoleKey } from '../server/browser-console.ts';
+import { writeJson } from '../json-files.ts';
 import { tempDir } from '../paths.ts';
 import { readActions, updateActions, type EditAction } from './actions.ts';
 import { insideClone } from './recipes.ts';
+
+const keysFile = () => path.join(tempDir(), 'console-keys.json');
+
+/** Each app's console key, by app. */
+export const consoleKeys = (): Record<string, string> => {
+  try {
+    return JSON.parse(fs.readFileSync(keysFile(), 'utf8')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+};
+/** The app's key: made once, kept on this Mac. */
+export function consoleKey(app: string): string {
+  const all = consoleKeys();
+  const key = all[app] ?? crypto.randomBytes(16).toString('hex');
+  if (!all[app]) writeJson(keysFile(), { ...all, [app]: key });
+  return key;
+}
 
 /** Adds the script line to the app's HTML file, logged so Stop undoes it; says what it did, or why not. */
 export function showBrowserConsole(app: string, repo: string, file: string): string {

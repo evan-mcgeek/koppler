@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { flagValue } from '../cli/output.ts';
+import { flagValue } from './output.ts';
 import { fail } from '../failure.ts';
 import { tempDir } from '../paths.ts';
 import { runs } from './history.ts';

@@ -23,7 +23,7 @@ import { appendNote, live } from '../engine/history.ts';
 import { runLog } from '../engine/run-logs.ts';
 import { CODE, logsDir, tempDir } from '../paths.ts';
 import { redact, scrub } from '../scrub.ts';
-import { confirm, flagValue, positional, table } from './output.ts';
+import { confirm, flagValue, positional, table } from '../engine/output.ts';
 import { fail } from '../failure.ts';
 import { newToken } from '../server/token.ts';
 import { sharedLog } from '../server/shared-log.ts';

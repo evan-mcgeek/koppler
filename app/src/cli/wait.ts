@@ -2,7 +2,7 @@
 import { processState } from '../engine/app-state.ts';
 import { NAME, readRecord, sleep, tailOf } from '../engine/processes.ts';
 import { fail } from '../failure.ts';
-import { flagValue, positional } from './output.ts';
+import { flagValue, positional } from '../engine/output.ts';
 
 const USAGE = 'usage: koppler wait <app...> --healthy|--up|--down [--timeout <seconds>] [--json]';
 const GOALS = ['healthy', 'up', 'down'] as const;
