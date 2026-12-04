@@ -1,6 +1,6 @@
 // Areas: one person's choice of the stack's parts, shared by the Apps list and the board menu, and kept on this Mac.
 import type { Page } from '@playwright/test';
-import { card, expect, overlapping, STACK, test } from './canvas.ts';
+import { boardMenu, card, expect, overlapping, STACK, test } from './canvas.ts';
 
 const apps = STACK.apps as Record<string, object>;
 test.use({
@@ -47,11 +47,7 @@ test('the Apps list shows the chosen areas, then apps in none; an app in two lis
   // Kept on this Mac, and the board menu shows the same choice.
   await page.reload();
   await expect(panel(page).getByRole('button', { name: 'Areas: Payments' })).toBeVisible();
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
-  const menu = page.getByRole('dialog', { name: 'Boards' });
+  const menu = await boardMenu(page);
   await expect(menu.getByRole('button', { name: 'Areas: Payments' })).toBeVisible();
   await page.keyboard.press('Escape');
   await panel(page).getByRole('button', { name: 'Show all' }).click();
@@ -61,8 +57,7 @@ test('the Apps list shows the chosen areas, then apps in none; an app in two lis
 
 test('the board menu lists boards by area, hides the others with a line, and finds a hidden one', async ({ page }) => {
   const bar = page.getByRole('banner');
-  await bar.getByRole('button', { name: /^Board:/ }).click();
-  const menu = page.getByRole('dialog', { name: 'Boards' });
+  const menu = await boardMenu(page);
   await expect(menu.locator('p.sub span:first-child')).toHaveText(['Payments', 'Shipping', 'No area']);
   // Picked in the menu, the menu stays open and regroups at once.
   await only(page, menu, 'Payments');
@@ -173,11 +168,7 @@ const onMap = async (page: Page, id: string) => {
 
 /** Picks only one area in the board menu, as a person in Discover would. */
 const onlyInMenu = async (page: Page, name: string) => {
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
-  await only(page, page.getByRole('dialog', { name: 'Boards' }), name);
+  await only(page, await boardMenu(page), name);
   await page.keyboard.press('Escape');
 };
 
@@ -275,11 +266,7 @@ test.describe('a feature board whose steps reach outside the areas', () => {
 
   test("counts no step's app as hidden", async ({ page }) => {
     // A feature board opens in Discover: the areas are picked in the board menu.
-    await page
-      .getByRole('banner')
-      .getByRole('button', { name: /^Board:/ })
-      .click();
-    await only(page, page.getByRole('dialog', { name: 'Boards' }), 'Payments');
+    await only(page, await boardMenu(page), 'Payments');
     await discover(page);
     await expect(card(page, 'catalog')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Hidden by your areas' })).toHaveCount(0);
