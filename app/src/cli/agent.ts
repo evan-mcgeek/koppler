@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sh } from '../engine/processes.ts';
-import { fail } from '../failure.ts';
-import { APP, CODE } from '../paths.ts';
-import { flagValue } from '../engine/output.ts';
+import { sh } from '../engine/processes/processes.ts';
+import { fail } from '../engine/terminal/failure.ts';
+import { APP, CODE } from '../engine/files/paths.ts';
+import { flagValue } from '../engine/terminal/output.ts';
 
 /**
  * The skills, each by its folder in the plugin (`/koppler:plan`, `/koppler:discover` there) and the name it is linked

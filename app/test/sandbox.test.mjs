@@ -6,15 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { configDir, stateDir, tempDir } from '../dist/paths.js';
+import { configDir, stateDir, tempDir } from '../dist/engine/files/paths.js';
 
 const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sandbox = process.env.KOPPLER_TEST_SANDBOX;
 
 test('Every test run loads the sandbox before anything else.', () => {
-  for (const file of fs.readdirSync(path.join(app, 'test')).filter(name => name.endsWith('.test.mjs'))) {
+  for (const file of fs.readdirSync(path.join(app, 'test'), { recursive: true }).filter(name => name.endsWith('.test.mjs'))) {
     const first = fs.readFileSync(path.join(app, 'test', file), 'utf8').match(/^import .*$/m)?.[0];
-    assert.equal(first, "import './sandbox.mjs';", `${file} imports the sandbox first`);
+    const sandbox = file.includes(path.sep) ? '../sandbox.mjs' : './sandbox.mjs';
+    assert.equal(first, `import '${sandbox}';`, `${file} imports the sandbox first`);
   }
   for (const config of ['playwright.config.ts', 'screenshots.config.ts'])
     assert.match(fs.readFileSync(path.join(app, config), 'utf8').match(/^import .*$/m)?.[0] ?? '', /^import '\.\/test\/sandbox\.mjs';$/, config);
@@ -28,7 +29,7 @@ test('Home, state, run and config folders all lie in the sandbox.', () => {
 test('Under test, a folder pointed at the user\'s own state or config is refused before anything is read or written.', () => {
   const own = os.userInfo().homedir;
   for (const [name, dir] of [['KOPPLER_STATE', '.local/state/koppler'], ['KOPPLER_TEMP', '.local/state/koppler/run'], ['KOPPLER_CONFIG_DIR', '.config/koppler']]) {
-    const code = `import('${path.join(app, 'dist', 'paths.js')}').then(p => { try { p.stateDir(); p.tempDir(); p.configDir(); } catch (e) { console.log(e.message); } })`;
+    const code = `import('${path.join(app, 'dist', 'engine', 'files', 'paths.js')}').then(p => { try { p.stateDir(); p.tempDir(); p.configDir(); } catch (e) { console.log(e.message); } })`;
     const r = spawnSync('node', ['-e', code], { env: { ...process.env, [name]: path.join(own, dir) }, encoding: 'utf8' });
     assert.match(r.stdout, /a test reached .*; tests keep to their sandbox/, name);
   }

@@ -1,6 +1,6 @@
 // The canvas under test: its own server on a free port, holding a small made-up stack in throwaway folders.
 // A test gets `canvas` ({ url, dir, saved() }) and a `page` already showing it.
-import { STACK_FORMAT } from '../src/core/migrations/stack/index.ts';
+import { STACK_FORMAT } from '../src/core/stack/migrations/stack/index.ts';
 import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';

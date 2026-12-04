@@ -1,22 +1,22 @@
 // The commands that say whether something can run here, and what it needs: doctor (tools, what the user still has to
 // do, secrets, connections), the tunnels of a plan, and the secrets themselves.
 import { spawnSync } from 'node:child_process';
-import { approve, revoke } from '../approvals.ts';
+import { approve, revoke } from '../engine/apps/approvals.ts';
 import path from 'node:path';
-import { isProtected } from '../core/plan.ts';
-import { describePlan, planSteps, planTunnels } from '../core/ports.ts';
-import { readData, readStack, type Registry } from '../data.ts';
-import { secretTest } from '../engine/app-start.ts';
-import { checkTools, missingTunnels, report } from '../engine/checks.ts';
-import { needs } from '../engine/needs.ts';
-import { live } from '../engine/history.ts';
-import { tunnelsOf } from '../engine/up.ts';
-import { cableTest, type Tested } from '../server/cable-test.ts';
-import { APP, BIN } from '../paths.ts';
-import { confirm, envOf, positional } from '../engine/output.ts';
-import { fail } from '../failure.ts';
-import { appOn, notRunHere, storeOf } from '../core/stack.ts';
-import { probeUrlOk } from '../core/secret-types.ts';
+import { isProtected } from '../core/run/plan.ts';
+import { describePlan, planSteps, planTunnels } from '../core/run/ports.ts';
+import { readData, readStack, type Registry } from '../engine/files/data.ts';
+import { secretTest } from '../engine/apps/app-start.ts';
+import { checkTools, missingTunnels, report } from '../engine/apps/checks.ts';
+import { needs } from '../engine/apps/needs.ts';
+import { live } from '../engine/processes/history.ts';
+import { tunnelsOf } from '../engine/run/up.ts';
+import { cableTest, type Tested } from '../server/panels/cable-test.ts';
+import { APP, BIN } from '../engine/files/paths.ts';
+import { confirm, envOf, positional } from '../engine/terminal/output.ts';
+import { fail } from '../engine/terminal/failure.ts';
+import { appOn, notRunHere, storeOf } from '../core/stack/stack.ts';
+import { probeUrlOk } from '../core/stack/secret-types.ts';
 
 const loaded = (): Registry => readStack() ?? fail('no stack loaded (koppler init)');
 const portOf = (stack: Registry, id: string) => Number(new URL(stack.apps[id]?.url ?? 'http://x').port);

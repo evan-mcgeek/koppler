@@ -143,7 +143,7 @@ It is then checked against the stack and your clones:
 - a branch missing from your clone is pointed out.
 
 Each change is listed when the preset loads; a preset with nothing left to open is refused and the board stays as it was.
-To change the format: raise `VERSION`, add the `MIGRATIONS` step from the previous version, and cover it in `app/src/core/presets.test.ts`.
+To change the format, add a migration in `app/src/core/stack/migrations/board/`, as AGENTS.md says, and cover it in `app/src/core/boards/presets.test.ts`.
 
 The format has no free-form fields: anything else worth knowing goes in the app's `description`, a prerequisite's `note`, or the stack's `notes`.
 

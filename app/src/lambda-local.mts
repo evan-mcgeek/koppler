@@ -18,9 +18,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { apiEvent, apiResponse, matchRoute, samTemplate, type Api } from './core/lambda.ts';
-import { ENDPOINT, FUNCTIONS, LAMBDA_QUEUES, LAMBDA_SETTINGS, REGION } from './engine/queues.ts';
-import { samBuild, samEnv } from './sam-cli.ts';
+import { apiEvent, apiResponse, matchRoute, samTemplate, type Api } from './core/launch/lambda.ts';
+import { ENDPOINT, FUNCTIONS, LAMBDA_QUEUES, LAMBDA_SETTINGS, REGION } from './engine/local/queues.ts';
+import { samBuild, samEnv } from './engine/local/sam-cli.ts';
 import { takeSecrets } from './safe-env.ts';
 
 /** The app's `lambda` in stack.json. */

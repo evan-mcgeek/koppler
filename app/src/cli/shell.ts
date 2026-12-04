@@ -2,13 +2,13 @@
 // answer), never its secrets. `--query` opens psql on its database instead, through the stored connection.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { appOn, storeOf } from '../core/stack.ts';
-import { readClones, readStack } from '../data.ts';
-import { live } from '../engine/history.ts';
-import { readRecord } from '../engine/processes.ts';
-import { fail } from '../failure.ts';
-import { CODE } from '../paths.ts';
-import { flagValue, positional } from '../engine/output.ts';
+import { appOn, storeOf } from '../core/stack/stack.ts';
+import { readClones, readStack } from '../engine/files/data.ts';
+import { live } from '../engine/processes/history.ts';
+import { readRecord } from '../engine/processes/processes.ts';
+import { fail } from '../engine/terminal/failure.ts';
+import { CODE } from '../engine/files/paths.ts';
+import { flagValue, positional } from '../engine/terminal/output.ts';
 
 const USAGE = 'usage: koppler shell <app> [--env <env>] [--query]';
 

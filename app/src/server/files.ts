@@ -1,18 +1,18 @@
 // What the canvas page loads: its own files, its data as JSON, the stack schema, the choices for the settings panels and
 // an app's log.
-import { runLog } from '../engine/run-logs.ts';
-import { stackSchema } from '../engine/stack-share.ts';
+import { runLog } from '../engine/processes/run-logs.ts';
+import { stackSchema } from '../engine/stack/stack-share.ts';
 import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
-import { readClones, readData, type DataName } from '../data.ts';
-import { foldCopiesHere } from '../engine/boards.ts';
-import { APP_ID } from '../ids.ts';
-import { CODE, tempDir } from '../paths.ts';
-import { awsProfiles, cloneChoices } from './choices.ts';
-import { tail } from './logs.ts';
-import { sharedLog } from './shared-log.ts';
-import { logFile, SOURCE, statusJson } from './status.ts';
+import { readClones, readData, type DataName } from '../engine/files/data.ts';
+import { foldCopiesHere } from '../engine/stack/boards.ts';
+import { APP_ID } from '../core/ids.ts';
+import { CODE, tempDir } from '../engine/files/paths.ts';
+import { awsProfiles, cloneChoices } from './panels/choices.ts';
+import { tail } from './status/logs.ts';
+import { sharedLog } from './status/shared-log.ts';
+import { logFile, SOURCE, statusJson } from './status/status.ts';
 import { joinPage } from './pages.ts';
 
 export const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };

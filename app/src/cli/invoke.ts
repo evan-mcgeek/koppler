@@ -2,13 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readStack } from '../data.ts';
-import { appStart } from '../engine/app-start.ts';
-import { live } from '../engine/history.ts';
-import { readRecord } from '../engine/processes.ts';
-import { fail } from '../failure.ts';
+import { readStack } from '../engine/files/data.ts';
+import { appStart } from '../engine/apps/app-start.ts';
+import { live } from '../engine/processes/history.ts';
+import { readRecord } from '../engine/processes/processes.ts';
+import { fail } from '../engine/terminal/failure.ts';
 import { appEnv } from '../safe-env.ts';
-import { flagValue, positional } from '../engine/output.ts';
+import { flagValue, positional } from '../engine/terminal/output.ts';
 
 const USAGE = 'usage: koppler invoke <app> <function> [--event <file>] [--env <env>]';
 

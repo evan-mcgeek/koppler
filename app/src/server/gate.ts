@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import type http from 'node:http';
 import { JSON_HEADERS, serveFile } from './files.ts';
 import { ROUTES } from './routes.ts';
-import { serveConsole } from './browser-console.ts';
+import { serveConsole } from './status/browser-console.ts';
 
 const MAX_BODY_BYTES = 256 * 1024;
 

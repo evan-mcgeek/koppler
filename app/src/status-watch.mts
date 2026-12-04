@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { tempDir } from './paths.ts';
+import { tempDir } from './engine/files/paths.ts';
 import { failRequest, gate, logged } from './server/gate.ts';
 import { pageToken, writePageUrl } from './server/token.ts';
-import { publish } from './server/status.ts';
+import { publish } from './server/status/status.ts';
 
 const PORT = Number(process.env['KOPPLER_PORT']) || 4747;
 const INTERVAL_MS = 1500;

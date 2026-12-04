@@ -2,13 +2,13 @@
   // An exported page: Discover to read, one flow at a time; the bar says whose, which flow, and where and when it was
   // made, and the reader picks the scheme.
   import { SvelteFlowProvider } from '@xyflow/svelte';
-  import type { Exported } from '../../src/core/export.ts';
-  import { appearance, SCHEMES, type Scheme } from '../appearance.svelte.ts';
-  import BarMenu from '../BarMenu.svelte';
-  import { board } from '../board.svelte.ts';
-  import Discover from '../Discover.svelte';
-  import { discovered } from '../discover.svelte.ts';
-  import Mark from '../Mark.svelte';
+  import type { Exported } from '../../src/core/boards/export.ts';
+  import { appearance, SCHEMES, type Scheme } from '../settings/appearance.svelte.ts';
+  import BarMenu from '../page/BarMenu.svelte';
+  import { board } from '../board/board.svelte.ts';
+  import Discover from '../discover/Discover.svelte';
+  import { discovered } from '../discover/discover.svelte.ts';
+  import Mark from '../page/Mark.svelte';
 
   const { data }: { data: Exported } = $props();
   const day = $derived(

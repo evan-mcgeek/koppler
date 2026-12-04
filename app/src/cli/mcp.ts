@@ -4,8 +4,8 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import readline from 'node:readline';
 import { z } from 'zod';
-import { APP_ID, RUN_ID } from '../ids.ts';
-import { CODE } from '../paths.ts';
+import { APP_ID, RUN_ID } from '../core/ids.ts';
+import { CODE } from '../engine/files/paths.ts';
 
 const app = z.string().regex(APP_ID).describe('An app id from the stack, such as orders-api');
 const env = z.string().regex(APP_ID).describe('An environment of the stack, such as qa; the first one when left out');
