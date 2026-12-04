@@ -103,7 +103,8 @@ test("the exported page is Discover to read: the flows, their walk-through, card
   await page.keyboard.press('Escape');
   await expect(page.getByRole('status', { name: /^Step / })).toHaveCount(0);
 
-  // A card moves where it is dragged, and its links follow.
+  // A card moves where it is dragged, and its links follow; measured once the walk-through's view has stopped moving.
+  await expect(page.locator('.map[data-moving]')).toHaveCount(0);
   const orders = page.locator('.svelte-flow__node[data-id="orders"]');
   const before = await orders.boundingBox();
   const links = () => page.locator('.links').innerHTML();

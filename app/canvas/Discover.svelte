@@ -46,20 +46,6 @@
 
   const flow = useSvelteFlow();
   const map = $derived(discovered.map);
-  // A step picked is brought into view, both its cards, without zooming in.
-  $effect(() => {
-    const step = discovered.current?.step;
-    if (step)
-      untrack(
-        () =>
-          void flow.fitView({
-            nodes: discovered.endsOf(step).map(id => ({ id })),
-            duration: 200,
-            maxZoom: flow.getZoom(),
-            padding: 0.3,
-          }),
-      );
-  });
   // From when a refit is due until its motion ends: the map says so (data-moving), for whoever waits for it to be still.
   let moving = $state(0);
   const motion = (wait: (go: () => void) => void, move: () => Promise<unknown>) => {
@@ -68,6 +54,25 @@
       void move().finally(() => moving--);
     });
   };
+  // A step picked is brought into view, both its cards, without zooming in.
+  $effect(() => {
+    const step = discovered.current?.step;
+    if (step)
+      untrack(() => {
+        motion(
+          go => {
+            go();
+          },
+          () =>
+            flow.fitView({
+              nodes: discovered.endsOf(step).map(id => ({ id })),
+              duration: 200,
+              maxZoom: flow.getZoom(),
+              padding: 0.3,
+            }),
+        );
+      });
+  });
   // The map refits when it gains cards, once each is placed, or the panel takes or gives back its room; a map not
   // shown never answers.
   const shown = $derived(discovered.hasCards);

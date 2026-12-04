@@ -3,6 +3,7 @@
 import { board } from './board.svelte.ts';
 import { live } from './live.svelte.ts';
 import { send } from './data.ts';
+import { toasts } from './toast.svelte.ts';
 
 interface Entry {
   at: string;
@@ -155,3 +156,6 @@ class Debug {
   }
 }
 export const debug = new Debug();
+toasts.shown = (kind, text) => {
+  debug.note(kind, text);
+};
