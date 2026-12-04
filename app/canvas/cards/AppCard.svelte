@@ -19,7 +19,8 @@
   import { folds, SECTIONS } from './folds.svelte.ts';
   import { Handle, NodeToolbar, Position, useViewport, type NodeProps } from '@xyflow/svelte';
   import type { Side } from '../../src/core/map/arrange.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { focus } from '../board/focus.svelte.ts';
   import { infraCards } from '../board/infra/cards.svelte.ts';
@@ -260,7 +261,7 @@
       aria-label="Show {data.name} in Discover"
       title="Its place in the flow this board came from, or in the whole stack"
       onclick={() => {
-        const flow = board.boardNamed(doc.flow ?? undefined);
+        const flow = library.named(doc.flow ?? undefined);
         openFlow(flow?.['feature'] ? flow : null);
         discovered.picked = [id];
         discovered.last = id;
@@ -367,7 +368,7 @@
       type="button"
       title="{said}. Scheduled jobs run deployed only; they read and write the same {shared.store}. Click to see them in Discover."
       onclick={() => {
-        board.openFlow(null);
+        doors.openFlow(null);
         discovered.open(shared.card);
         discovered.picked = shared.jobs.map(job => job.id);
       }}

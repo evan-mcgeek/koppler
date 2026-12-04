@@ -1,7 +1,8 @@
 // Run and Stop: what the board asks for, what that changes against what is running, the review of it, and the
 // request the agent or Koppler gets once it is confirmed. The plan itself is core/plan.
 import { describe, plan, type Plan, type RunIn } from '../../src/core/run/plan.ts';
-import { board } from '../board/board.svelte.ts';
+import { opening } from '../board/library/opening.svelte.ts';
+import { saving } from '../board/library/saving.svelte.ts';
 import { doc } from '../board/doc.svelte.ts';
 import { infraPlan } from '../board/infra/plan.svelte.ts';
 import { placement } from '../board/layout/placement.svelte.ts';
@@ -486,8 +487,8 @@ class Runs {
             .map(line => `  ${line}`)
             .join('\n');
         // What is confirmed is the board as it was reviewed.
-        board.commit();
-        const layout = board.saved();
+        saving.commit();
+        const layout = saving.saved();
         void save(layout);
         const data = { ...graph, id: newRunId(), plan: confirmed, layout };
         void this.deliver(
@@ -651,7 +652,7 @@ class Runs {
 
   /** Run alone: one app and its tunnels on a board of its own, straight to the review, which leads back. */
   alone(id: string): void {
-    const before = board.alone(id);
+    const before = opening.alone(id);
     this.start();
     if (!before || !this.review) return;
     this.review = {
@@ -659,7 +660,7 @@ class Runs {
       back: {
         label: `Back to ${before.name}`,
         run: () => {
-          board.openBoard(before);
+          opening.openBoard(before);
         },
       },
     };

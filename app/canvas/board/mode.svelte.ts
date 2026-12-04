@@ -5,6 +5,8 @@ import type { SavedBoard } from '../page/data.ts';
 export type Mode = { kind: 'edit' } | { kind: 'discover' } | { kind: 'live'; edit: string; kept: SavedBoard };
 
 class Modes {
+  /** An exported page: Discover to read, with nothing to change and nowhere to save. */
+  viewOnly = $state(false);
   mode = $state.raw<Mode>({ kind: 'edit' });
   /** The Live view: the same board, in the same places, as read-only cards with their state. */
   get live(): boolean {

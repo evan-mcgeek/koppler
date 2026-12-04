@@ -2,7 +2,7 @@
   // A comment's thread beside the map: yours and the agent's answers, and the step the agent proposed, to keep or undo.
   import X from '@lucide/svelte/icons/x';
   import { numbered } from '../../src/core/boards/feature.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { modes } from '../board/mode.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
   import { discovered } from './discover.svelte.ts';
@@ -47,7 +47,7 @@
   <aside class="thread" aria-label="Comment on {discovered.about(on)}">
     <header>
       <h2>{'card' in on ? stack.nameOf(on.card) : discovered.about(on)}</h2>
-      {#if comment && !board.viewOnly}
+      {#if comment && !modes.viewOnly}
         <button class="text" type="button" onclick={() => void discovered.resolve(comment.id)}>Resolve</button>
       {/if}
       <button class="close" type="button" aria-label="Close" onclick={close}><X size={16} /></button>
@@ -81,7 +81,7 @@
     {#if looking}
       <p class="looking" role="status"><span class="dot" aria-hidden="true"></span>The agent is looking into it</p>
     {/if}
-    {#if !board.viewOnly}<form onsubmit={send}>
+    {#if !modes.viewOnly}<form onsubmit={send}>
         <!-- svelte-ignore a11y_autofocus -->
         <textarea
           aria-label={comment ? 'Reply' : 'Comment'}

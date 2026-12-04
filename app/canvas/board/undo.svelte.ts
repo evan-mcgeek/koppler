@@ -1,5 +1,5 @@
 // The undo history of the board in Edit: each step is the board as text; changes close together are one step.
-import { board } from './board.svelte.ts';
+import { infraCards } from './infra/cards.svelte.ts';
 import { doc } from './doc.svelte.ts';
 import { modes } from './mode.svelte.ts';
 
@@ -37,7 +37,7 @@ class Undo {
     this.#now = back;
     // The next change is a step of its own.
     this.#at = 0;
-    board.setContent(back);
+    infraCards.restore(back);
     this.canUndo = this.#past.length > 0;
     this.canRedo = this.#future.length > 0;
   }

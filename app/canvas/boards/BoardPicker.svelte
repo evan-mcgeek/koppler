@@ -10,7 +10,11 @@
   import { areaWhy, boardArea, boardGroups } from '../../src/core/map/areas.ts';
   import AreaFilter from '../board/AreaFilter.svelte';
   import { chosen as areaChoice } from '../board/areas.svelte.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
+  import { opening } from '../board/library/opening.svelte.ts';
+  import { reading } from '../board/library/reading.svelte.ts';
+  import { saving } from '../board/library/saving.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { modes } from '../board/mode.svelte.ts';
   import { stack } from '../page/stack.svelte.ts';
@@ -51,7 +55,7 @@
         mine: false,
         preset,
       })),
-      ...board.own.map(preset => ({
+      ...library.own.map(preset => ({
         name: preset.name,
         nodes: preset.nodes,
         area: preset['area'],
@@ -79,7 +83,7 @@
   /** The board on screen's area, when the chosen areas leave it out. */
   const outside = $derived.by(() => {
     if (!hasAreas || !areaChoice.narrows) return undefined;
-    const here = [...board.own, ...stack.team].find(one => one.name === doc.name);
+    const here = [...library.own, ...stack.team].find(one => one.name === doc.name);
     const id = here && areaOf(here).id;
     return id && !areaChoice.ids.includes(id) ? (stack.areas[id]?.name ?? id) : undefined;
   });
@@ -99,7 +103,7 @@
   let link = $state('');
   let hint = $state({ text: OPEN_HINT, warn: false });
   let busy = $state(false);
-  const mine = $derived(board.own.some(one => one.name === doc.name));
+  const mine = $derived(library.own.some(one => one.name === doc.name));
   /** A board opened from a link or a file, read again from there: it replaces the one kept, and opens. */
   const reload = async (from: string, name: string) => {
     const why = await openLink(from);
@@ -113,7 +117,7 @@
   const label = $derived(
     whole
       ? 'Whole stack'
-      : (doc.name ?? (board.scratch && doc.nodes[0] ? `${doc.nodes[0].data.name} alone` : 'New board')),
+      : (doc.name ?? (library.scratch && doc.nodes[0] ? `${doc.nodes[0].data.name} alone` : 'New board')),
   );
   const options = () => [...(list?.querySelectorAll<HTMLButtonElement>('.row > button:first-child') ?? [])];
   const close = () => list?.hidePopover();
@@ -211,12 +215,12 @@
   const setArea = async (preset: StoredPreset, mine: boolean, area: string | null) => {
     setting = null;
     if (mine) {
-      board.edit(preset.name, { area });
+      saving.edit(preset.name, { area });
       return;
     }
     const said = await post('board-area', { name: preset.name, area });
     // Read again either way: a refusal means the stack changed under the canvas.
-    await board.reload();
+    await reading.reload();
     if ('error' in said) {
       toasts.show(`Could not set the area of ${preset.name}. ${said.error}`, 'warning');
       return;
@@ -236,7 +240,7 @@
   };
   const rename = (ev: SubmitEvent) => {
     ev.preventDefault();
-    const why = board.rename(named);
+    const why = library.rename(named);
     if (why) hint = { text: why, warn: true };
     else close();
   };
@@ -244,7 +248,7 @@
   // stack that is not on GitHub keeps it in its file here, to commit.
   const share = async (preset: StoredPreset) => {
     close();
-    const value = board.forTeam(preset);
+    const value = library.forTeam(preset);
     const where = await post<{ repo?: string; local?: true }>('board-share', { preset: value, check: true });
     if ('error' in where) {
       toasts.show(`Could not share ${preset.name}: ${where.error}`, 'warning');
@@ -272,7 +276,7 @@
             });
           else {
             const at = stack.team.findIndex(one => one.name === preset.name);
-            board.keptForTeam(at < 0 ? stack.team.length : at, value);
+            library.keptForTeam(at < 0 ? stack.team.length : at, value);
             toasts.show(`${preset.name} is a team board now. Commit the stack's repo, so your team gets it.`);
           }
         });
@@ -288,7 +292,7 @@
       title: `Delete board "${preset.name}"?`,
       sub: `${size(preset)} and ${String(cables)} ${cables === 1 ? 'cable' : 'cables'}, with their branches and notes.${onScreen ? ' It is the board on screen, so the screen empties.' : ''}`,
       notices: [
-        ...(board.own.includes(preset)
+        ...(library.own.includes(preset)
           ? []
           : [{ text: "It leaves the stack's file: once that is shared, the team loses it too." }]),
         { text: 'It moves to Recently deleted at the bottom of the board menu, where you can restore it.' },
@@ -298,7 +302,7 @@
       prod: true,
       blocked: false,
       confirm: () => {
-        board.deleteBoard(preset.name);
+        opening.deleteBoard(preset.name);
         toasts.show(`Deleted ${preset.name}`);
       },
     };
@@ -553,7 +557,7 @@
             title="A feature board: describe it, and the agent proposes the apps and links it uses"
             onclick={() => {
               close();
-              board.newFeature();
+              doors.newFeature();
             }}>Ask the agent for a new one…</button
           >
         {:else}
@@ -561,7 +565,7 @@
             type="button"
             onclick={() => {
               close();
-              board.newBoard();
+              opening.newBoard();
             }}>New board</button
           >
         {/if}
@@ -570,7 +574,7 @@
           disabled={whole || !doc.nodes.length}
           onclick={() => {
             close();
-            board.duplicate();
+            saving.duplicate();
           }}>Duplicate</button
         >
       </div>
@@ -606,10 +610,10 @@
       />
       <p class="hint" class:warn={hint.warn} role="status">{hint.text}</p>
     </div>
-    {#if board.trash.length}
+    {#if library.trash.length}
       <details>
-        <summary>Recently deleted ({board.trash.length})</summary>
-        {#each board.trash as gone (gone.name + gone.deleted)}
+        <summary>Recently deleted ({library.trash.length})</summary>
+        {#each library.trash as gone (gone.name + gone.deleted)}
           <div class="row gone">
             <span class="name" title={gone.name}>{gone.name}</span><span class="meta">{ago(gone.deleted)}</span>
             <button
@@ -617,7 +621,7 @@
               type="button"
               aria-label="Restore {gone.name}"
               onclick={() => {
-                board.restore(gone);
+                opening.restore(gone);
               }}>Restore</button
             >
           </div>

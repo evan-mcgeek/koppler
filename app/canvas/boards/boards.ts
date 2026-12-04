@@ -1,7 +1,9 @@
 // Opening boards from the picker, a file or a link: the board model does the work, this says how it went. Leaving a
 // board while something runs goes through a Stop and revert first, as leaving a stack does.
 import type { StoredPreset } from '../../src/core/boards/presets.ts';
-import { board } from '../board/board.svelte.ts';
+import { doors } from '../board/library/doors.svelte.ts';
+import { opening } from '../board/library/opening.svelte.ts';
+import { saving } from '../board/library/saving.svelte.ts';
 import { appearance } from '../settings/appearance.svelte.ts';
 import { runs } from '../run/run.svelte.ts';
 import { toasts } from '../page/toast.svelte.ts';
@@ -41,11 +43,11 @@ function leave(to: string, open: () => void): void {
   });
 }
 export const openBoard = (preset: StoredPreset): void => {
-  leave(preset.name, () => say(preset.name, board.openBoard(preset)));
+  leave(preset.name, () => say(preset.name, opening.openBoard(preset)));
 };
 /** A feature board in Discover, or the whole stack: nothing that runs has to stop for it. */
 export const openFlow = (flow: StoredPreset | null): void => {
-  const out = board.openFlow(flow);
+  const out = doors.openFlow(flow);
   if (flow) say(flow.name, out);
 };
 
@@ -59,7 +61,7 @@ export async function openFile(file: File | undefined): Promise<void> {
     return;
   }
   leave(file.name, () => {
-    const out = board.importBoards(data, file.name);
+    const out = opening.importBoards(data, file.name);
     say(out.error === undefined ? out.name : file.name, out);
   });
 }
@@ -70,12 +72,12 @@ export async function openLink(url: string): Promise<string | null> {
   if (got.error) return got.error;
   if (!runs.idle) {
     leave('the linked board', () => {
-      const out = board.importBoards(got.presets, url);
+      const out = opening.importBoards(got.presets, url);
       say(out.error === undefined ? out.name : url, out);
     });
     return null;
   }
-  const out = board.importBoards(got.presets, url);
+  const out = opening.importBoards(got.presets, url);
   if (out.error !== undefined) return out.error;
   say(out.name, out);
   return null;
@@ -100,8 +102,8 @@ export function ago(iso: string): string {
 /** A feature board as the page `koppler export --board` writes, saved as a download; its file name, or null. */
 export async function savePage(name: string, env?: string, comments = false): Promise<string | null> {
   // The page is made from the boards as kept: the last change on screen is kept first.
-  board.commit();
-  await save(board.saved());
+  saving.commit();
+  await save(saving.saved());
   const made = await post<{ file: string; page: string }>('board-export', {
     name,
     ...(env && { env }),

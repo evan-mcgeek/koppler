@@ -22,7 +22,9 @@
   import Database from './Database.svelte';
   import Queue from './Queue.svelte';
   import Tunnel from './Tunnel.svelte';
-  import { board } from '../board/board.svelte.ts';
+  import { doors } from '../board/library/doors.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
+  import { opening } from '../board/library/opening.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { drag } from '../board/layout/drag.svelte.ts';
   import { focus } from '../board/focus.svelte.ts';
@@ -98,11 +100,11 @@
 
   /** For an empty board: the six boards opened last, then the rest in the order they are kept. */
   const lately = $derived(
-    [...stack.team.map(preset => ({ preset, team: true })), ...board.own.map(preset => ({ preset, team: false }))]
+    [...stack.team.map(preset => ({ preset, team: true })), ...library.own.map(preset => ({ preset, team: false }))]
       .map((one, index) => ({
         ...one,
         index,
-        at: board.recent.find(opened => opened.name === one.preset.name)?.at ?? '',
+        at: library.recent.find(opened => opened.name === one.preset.name)?.at ?? '',
       }))
       .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at > b.at ? -1 : 1))
       .slice(0, 6),
@@ -143,9 +145,9 @@
     } else if (key === 'f') void fit();
     else if (key === 'p') void presentBoard();
     else if (key === 'escape' && modes.present) void presentBoard();
-    else if (key === 'd') board.toDoor('discover');
-    else if (key === 'e') board.goEdit();
-    else if (key === 'l' && live.running) board.goLive();
+    else if (key === 'd') doors.toDoor('discover');
+    else if (key === 'e') doors.goEdit();
+    else if (key === 'l' && live.running) doors.goLive();
   };
   // The board opens where it was left; one that was never placed is fitted to the window. An empty one is not: the
   // fit would wait for the first card added and then move the view under the next ones.
@@ -440,9 +442,9 @@
   };
   // A board that was just opened: once its cards have their sizes it is arranged, or only brought into view.
   $effect(() => {
-    const how = board.opened;
+    const how = opening.opened;
     if (!how || !doc.nodes.every(node => node.measured?.width)) return;
-    board.opened = null;
+    opening.opened = null;
     if (how === 'arrange') void rearrange();
     else requestAnimationFrame(() => void fit());
   });

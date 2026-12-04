@@ -5,7 +5,7 @@
   // still called in the deployed environment, and apps it keeps that the stack has no more. Each note is dismissed
   // for this board.
   import { describePlan } from '../../src/core/run/ports.ts';
-  import { board } from '../board/board.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { infraPlan } from '../board/infra/plan.svelte.ts';
   import { reach } from '../board/infra/reach.svelte.ts';
@@ -43,7 +43,7 @@
     stack.formatError ? [{ key: `format:${stack.formatError}`, text: `${stack.formatError}.` }] : [],
   );
   const gone = $derived(
-    board.hidden
+    library.hidden
       .filter(id => !stack.app(id))
       .map((id): Note => ({
         key: `gone:${id}`,
@@ -52,7 +52,7 @@
       })),
   );
   const notes = $derived(
-    [...tooNew, ...gone, ...ports, ...unwired].filter(note => !board.dismissed.includes(note.key)),
+    [...tooNew, ...gone, ...ports, ...unwired].filter(note => !library.dismissed.includes(note.key)),
   );
 </script>
 
@@ -68,7 +68,7 @@
           type="button"
           aria-label="Dismiss this note"
           onclick={() => {
-            board.dismissed = [...board.dismissed, note.key];
+            library.dismissed = [...library.dismissed, note.key];
           }}><Icon of={X} size={14} /></button
         >
         {#if cable}
@@ -84,7 +84,7 @@
             class="do"
             type="button"
             onclick={() => {
-              board.dropHidden([app]);
+              library.dropHidden([app]);
             }}>Take it off the board</button
           >
         {/if}

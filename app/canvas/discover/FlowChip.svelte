@@ -1,11 +1,11 @@
 <script lang="ts">
   // On a run board planned from a feature board: the flow it came from, and the way back to it in Discover.
-  import { board } from '../board/board.svelte.ts';
+  import { library } from '../board/library/library.svelte.ts';
   import { doc } from '../board/doc.svelte.ts';
   import { openFlow } from '../boards/boards.ts';
   import { discovered } from './discover.svelte.ts';
 
-  const flow = $derived(board.boardNamed(doc.flow ?? undefined));
+  const flow = $derived(library.named(doc.flow ?? undefined));
 </script>
 
 {#if doc.flow}
