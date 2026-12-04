@@ -1,7 +1,7 @@
 // The board menu: one list of the team's boards and your own, by area, a Team tag on the team's when the stack is
 // shared. A team board an older Koppler copied is one board.
 import type { Page } from '@playwright/test';
-import { expect, fromMenu, STACK, test } from './canvas.ts';
+import { boardMenu, expect, fromMenu, STACK, test } from './canvas.ts';
 
 const apps = STACK.apps as Record<string, object>;
 const own = [
@@ -14,13 +14,6 @@ const own = [
 const team = [...(STACK.presets ?? []), { name: 'Smoke test', version: 1, nodes: { web: { run: 'cli' } }, edges: [] }];
 const board = { env: 'qa', mode: 'auto', nodes: { web: { x: 0, y: 0, run: 'cli' } }, edges: [], presets: own };
 
-const menuOf = async (page: Page) => {
-  await page
-    .getByRole('banner')
-    .getByRole('button', { name: /^Board:/ })
-    .click();
-  return page.getByRole('dialog', { name: 'Boards' });
-};
 const rows = (menu: ReturnType<Page['locator']>) => menu.locator('.row:not(.gone) > button:first-child');
 
 test.describe('a stack with areas', () => {
@@ -43,7 +36,7 @@ test.describe('a stack with areas', () => {
   test('lists both kinds under each area by name, a copied team board once, and counts what the areas hide', async ({
     page,
   }) => {
-    const menu = await menuOf(page);
+    const menu = await boardMenu(page);
     await expect(menu.locator('p.sub')).toHaveText(['Payments2', 'Shipping2', 'No area2']);
     await expect(rows(menu)).toHaveText([
       /^Checkout\s*Team\s*$/,
@@ -77,7 +70,7 @@ test.describe('a stack with no areas', () => {
   test.use({ stack: { ...STACK, presets: team }, board, teamStack: true });
 
   test('is one flat list by name, with the same row and tag', async ({ page }) => {
-    const menu = await menuOf(page);
+    const menu = await boardMenu(page);
     await expect(menu.locator('p.sub')).toHaveCount(0);
     await expect(rows(menu)).toHaveText([
       /^Browse\s*Team\s*$/,
@@ -101,7 +94,7 @@ test.describe('a stack with no areas', () => {
     await fromMenu(page, 'Settings', 'Appearance');
     await page.getByRole('radio', { name: /^Paper/ }).click();
     await page.keyboard.press('Escape');
-    const again = await menuOf(page);
+    const again = await boardMenu(page);
     await again.locator('.row').filter({ hasText: 'Browse' }).hover();
     await page.screenshot({ path: 'test-results/board-list-paper.png' });
   });
@@ -111,7 +104,7 @@ test.describe('a stack only on this Mac', () => {
   test.use({ stack: { ...STACK, presets: team }, board });
 
   test("marks no board as the team's", async ({ page }) => {
-    const menu = await menuOf(page);
+    const menu = await boardMenu(page);
     await expect(rows(menu)).toHaveText([
       /^Browse\s*$/,
       /^Checkout\s*$/,
