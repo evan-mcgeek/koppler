@@ -136,7 +136,7 @@
   const loading = $derived(
     stacks.switching ?? (live.status?.loading && live.status.loading !== stack.dir ? live.status.loading : null),
   );
-  const loadingName = $derived(live.status?.stacks?.find(listed => listed.dir === loading)?.name ?? 'the listed');
+  const loadingName = $derived(live.status?.stacks?.find(listed => listed.dir === loading)?.name ?? 'the stack');
   // The stack in use changed and its data is loaded: this page shows the old one, so it opens again.
   $effect(() => {
     const here = live.status?.stack;
