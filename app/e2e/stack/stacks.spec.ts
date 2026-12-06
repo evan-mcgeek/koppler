@@ -94,6 +94,17 @@ test('a stack loaded from elsewhere is named over the board, which waits', async
   await expect(page.getByRole('main')).not.toHaveAttribute('inert', '');
 });
 
+test('a stack loading from a folder the picker does not list is named as the stack', async ({ page, canvas }) => {
+  twoStacks(canvas);
+  await page.reload();
+  await expect(picker(page, 'Acme Shop')).toBeVisible();
+  const marker = path.join(canvas.temp, 'loading.json');
+  fs.writeFileSync(marker, JSON.stringify({ stack: path.join(canvas.dir, 'elsewhere'), pid: process.pid }));
+  await expect(notice(page)).toHaveText('Loading the stack...', { timeout: 15000 });
+  fs.rmSync(marker);
+  await expect(notice(page)).toHaveCount(0, { timeout: 15000 });
+});
+
 test('with something running, switching first shows what it stops', async ({ page, canvas }) => {
   const { acme, other } = twoStacks(canvas);
   const stacks = [
