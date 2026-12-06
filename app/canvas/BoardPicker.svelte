@@ -295,7 +295,7 @@
             >{/if}</span
         >{#if under}<span class="under">{under}</span>{/if}</span
       >
-      {#if hasAreas && (mine || elsewhere || under) && area?.id}<span class="area"
+      {#if hasAreas && (elsewhere || under) && area?.id}<span class="area"
           >{board.areas[area.id]?.name}{area.by === 'hand' ? ' · set by hand' : area.tie ? ' · tie' : ''}</span
         >{:else if area?.by === 'hand'}<span class="meta">set by hand</span>{:else if area?.tie}<span class="meta"
           >tie</span
@@ -491,9 +491,12 @@
         >
       </p>
     {/if}
-    {#if board.own.some(shows)}<p>Your boards</p>{/if}
-    {#each board.own.filter(shows) as preset (preset.name)}
-      {@render boardRow(preset, true)}
+    {#if !hasAreas && board.own.some(shows)}<p>Your boards</p>{/if}
+    {#each boardGroups(facts, board.own.filter(shows), undefined).groups as group, n (group.title)}
+      {#if hasAreas}<p class="sub">{n === 0 ? `Your boards · ${group.title}` : group.title}</p>{/if}
+      {#each group.boards as preset (preset.name)}
+        {@render boardRow(preset, true)}
+      {/each}
     {/each}
     {#if !board.team.length && !board.own.length}
       <p class="none">No boards yet. A board is kept as soon as it has an app.</p>
