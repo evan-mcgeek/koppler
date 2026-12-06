@@ -6,8 +6,8 @@ import { stack } from '../../page/stack.svelte.ts';
 import { toasts } from '../../page/toast.svelte.ts';
 
 class TeamBoards {
-  /** Called when the stack refuses a board: the page reads the stack again, so it shows what the stack keeps. */
-  onRefused: () => void = () => undefined;
+  /** Called with the name of a board the stack refused: the page reads the stack again, so it shows what the stack keeps. */
+  onRefused: (name: string) => void = () => undefined;
   /** Waiting to be kept in the stack: by the name each has there, none to take it out. */
   #waiting: { name: string; preset: StoredPreset | null }[] = [];
   #sending = false;
@@ -37,7 +37,7 @@ class TeamBoards {
       if ('error' in said) {
         toasts.show(`Could not keep ${change.name} in the stack. ${said.error}`, 'warning');
         this.#waiting = [];
-        this.onRefused();
+        this.onRefused(change.name);
       }
     }
     this.#sending = false;

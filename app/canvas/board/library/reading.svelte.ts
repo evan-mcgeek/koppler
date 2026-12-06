@@ -21,11 +21,12 @@ class Reading {
   /** The read under way: reads run one after another, so an older one never lands over a newer one. */
   #reading: Promise<void> = Promise.resolve();
   /** The stack read again after it changed (Settings saved), in place: the page, and full screen, stay. */
-  reload(): Promise<void> {
-    this.#reading = this.#reading.catch(() => undefined).then(() => this.#readAgain());
+  reload(refused?: string): Promise<void> {
+    this.#reading = this.#reading.catch(() => undefined).then(() => this.#readAgain(refused));
     return this.#reading;
   }
-  async #readAgain(): Promise<void> {
+  /** `refused`: a team board the stack did not take, put back on screen as the stack keeps it, before anything saves it again. */
+  async #readAgain(refused?: string): Promise<void> {
     saving.commit();
     let sent = JSON.stringify(saving.saved());
     await save(JSON.parse(sent) as SavedBoard);
@@ -43,6 +44,8 @@ class Reading {
     if (!loaded) return;
     const now = this.#looking();
     this.open(loaded);
+    const kept = refused === doc.name && stack.team.find(one => one.name === refused);
+    if (kept) opening.openBoard(kept);
     // A view picked while the stack was read again stays picked, unless another stack came back.
     if (stack.dir !== dir || JSON.stringify(now) === JSON.stringify(asked)) return;
     view.place = now.view;
@@ -111,4 +114,4 @@ class Reading {
 }
 
 export const reading = new Reading();
-teamBoards.onRefused = () => void reading.reload();
+teamBoards.onRefused = name => void reading.reload(name);
