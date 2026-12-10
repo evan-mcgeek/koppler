@@ -24,7 +24,8 @@ const tool = <T extends z.ZodType>(one: Tool<T>) => one;
 
 const TOOLS = {
   status: tool({
-    description: 'What Koppler runs now (apps, tunnels, the canvas), each with its state, port and uptime.',
+    description:
+      'What runs now (apps, tunnels, the canvas), each with its state, port and uptime. What a run will change is plan.',
     input: z.strictObject({
       apps: z.boolean().optional().describe("Add every app in the stack with its clone's branch"),
     }),
@@ -44,7 +45,7 @@ const TOOLS = {
   }),
   doctor: tool({
     description:
-      'Whether apps can run on this Mac: tools, sign-ins, tunnels, hosts entries, secrets, and what the user still has to do.',
+      'What apps need before they run on this Mac: tools, sign-ins, tunnels, hosts entries, secrets, and what the user still has to do. With flow, it tests the connections between running apps.',
     input: z.strictObject({
       apps: z.array(app).max(50).optional().describe('The apps to check; every app on the board when left out'),
       env: env.optional(),
@@ -66,14 +67,14 @@ const TOOLS = {
   }),
   plan: tool({
     description:
-      'What the newest run does compared with what runs now: what starts, restarts, stops and keeps running.',
+      'What the newest run will change against what runs now: what starts, restarts, stops and keeps running. Check it before acting on a run.',
     input: z.strictObject({ apps: z.array(app).max(50).optional(), env: env.optional() }),
     readOnly: true,
     json: true,
     command: ({ apps, env: on }) => ({ args: ['plan', ...(apps ?? []), ...(on ? ['--env', on] : []), '--json'] }),
   }),
   history: tool({
-    description: 'Recent runs and Stops, and how each ended.',
+    description: 'Past runs and Stops, and how each ended. What runs now is status.',
     input: z.strictObject({}),
     readOnly: true,
     json: true,
@@ -81,7 +82,7 @@ const TOOLS = {
   }),
   wait: tool({
     description:
-      'Waits until apps are healthy (answering, and passing their ready check), up or down. Fails on a timeout or an app that exits, naming each state.',
+      'Waits until apps are healthy (answering, and passing their ready check), up or down, instead of polling status. Fails on a timeout or an app that exits, naming each state.',
     input: z.strictObject({
       apps: z.array(app).min(1).max(50),
       until: z.enum(['healthy', 'up', 'down']),
@@ -95,7 +96,7 @@ const TOOLS = {
   }),
   say: tool({
     description:
-      "Shows a question, a result or a failure in the canvas's inbox. Commands for the user go in a section's commands.",
+      "Shows a message in the canvas's inbox: a question that waits for the user, a result, a failure, or an info note that needs no answer. Commands for the user go in a section's commands.",
     input: z.strictObject({
       kind: z.enum(['question', 'result', 'failure', 'info']),
       title: z.string().min(1).max(120),
